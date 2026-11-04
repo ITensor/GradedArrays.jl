@@ -75,6 +75,18 @@ function FusedGradedMatrix{T}(
     return FusedGradedMatrix(buffer, cod, dom, datalayout)
 end
 
+function similar_fusedgradedmatrix(
+        buffer::AbstractArray, ::Type{T}, codomain::AbstractGradedOneTo,
+        domain::AbstractGradedOneTo
+    ) where {T}
+    cod = FusedGradedOneTo(codomain)
+    dom = FusedGradedOneTo(domain)
+    datalayout = sectordatalayout(cod, dom)
+    return FusedGradedMatrix(
+        similar(buffer, T, bufferlength(datalayout)), cod, dom, datalayout
+    )
+end
+
 # Lets a caller forward its own buffer type, for example a GPU array.
 function FusedGradedMatrix{T, S, V}(
         ::UndefInitializer, codomain::AbstractGradedOneTo, domain::AbstractGradedOneTo
@@ -145,6 +157,7 @@ axes_domain(m::FusedGradedMatrix) = (m.axis_domain,)
 
 # Lets `Base.mightalias` detect sharing with the buffer and its wrappers.
 Base.dataids(m::FusedGradedMatrix) = Base.dataids(m.buffer)
+buffer(m::FusedGradedMatrix) = m.buffer
 
 # ========================  setsectors  ========================
 
@@ -192,7 +205,7 @@ function Base.similar(
         codomain::FusedGradedOneTo{S},
         domain::FusedGradedOneTo{S}
     ) where {S}
-    return FusedGradedMatrix{eltype(m)}(undef, codomain, domain)
+    return similar_fusedgradedmatrix(m.buffer, eltype(m), codomain, domain)
 end
 function Base.similar(
         m::FusedGradedMatrix,
@@ -201,17 +214,10 @@ function Base.similar(
         domain::FusedGradedOneTo{S}
     ) where {T, S}
     if T <: Number
-        return FusedGradedMatrix{T}(undef, codomain, domain)
+        return similar_fusedgradedmatrix(m.buffer, T, codomain, domain)
     elseif T <: AbstractMatrix
-        return FusedGradedMatrix{eltype(T)}(undef, codomain, domain)
+        return similar_fusedgradedmatrix(m.buffer, eltype(T), codomain, domain)
     else
         throw(ArgumentError("invalid type $T"))
     end
-end
-function Base.similar(
-        m::FusedGradedMatrix,
-        ::Type{T},
-        axis::FusedGradedOneTo{S}
-    ) where {T <: AbstractVector, S}
-    return FusedGradedVector{eltype(T)}(undef, axis)
 end

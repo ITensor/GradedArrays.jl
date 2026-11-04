@@ -39,6 +39,7 @@ axes_codomain(a::AdjointFusedGradedArray) = axes_domain(parent(a))
 axes_domain(a::AdjointFusedGradedArray) = axes_codomain(parent(a))
 
 Base.dataids(a::AdjointFusedGradedArray) = Base.dataids(parent(a))
+buffer(a::AdjointFusedGradedArray) = buffer(parent(a))
 
 # Allocate through the parent so the result keeps its structure, for example a diagonal's adjoint
 # stays diagonal.

@@ -181,7 +181,7 @@ function Base.similar(
 end
 # Otherwise Base returns a rank-0 `Array`.
 function Base.similar(a::GradedArray, ::Type{T}, ::Tuple{}) where {T}
-    return GradedArray{T, sectortype(a)}(undef, (), ())
+    return TensorAlgebra.similar_map(a, T, (), ())
 end
 
 # ============================  copyto!  ============================
@@ -337,24 +337,36 @@ function GradedArray{T, S}(
 end
 
 function TensorAlgebra.similar_map(
-        ::GradedArray, ::Type{T},
+        fa::GradedArray, ::Type{T},
         axes_codomain::Tuple{AbstractGradedOneTo, Vararg{AbstractGradedOneTo}},
         axes_domain::Tuple{Vararg{AbstractGradedOneTo}}
     ) where {T}
-    return GradedArray{T}(undef, axes_codomain, axes_domain)
+    return similar_gradedarray(fa, T, axes_codomain, axes_domain)
 end
 function TensorAlgebra.similar_map(
-        ::GradedArray, ::Type{T},
+        fa::GradedArray, ::Type{T},
         axes_codomain::Tuple{},
         axes_domain::Tuple{AbstractGradedOneTo, Vararg{AbstractGradedOneTo}}
     ) where {T}
-    return GradedArray{T}(undef, axes_codomain, axes_domain)
+    return similar_gradedarray(fa, T, axes_codomain, axes_domain)
 end
 # The empty axes carry no sector type.
 function TensorAlgebra.similar_map(
         fa::GradedArray, ::Type{T}, axes_codomain::Tuple{}, axes_domain::Tuple{}
     ) where {T}
-    return GradedArray{T, sectortype(fa)}(undef, axes_codomain, axes_domain)
+    return similar_gradedarray(fa, T, axes_codomain, axes_domain)
+end
+function similar_gradedarray(
+        fa::GradedArray,
+        ::Type{T},
+        axes_codomain,
+        axes_domain
+    ) where {T}
+    S = sectortype(fa)
+    m = similar_fusedgradedmatrix(
+        buffer(matricize(fa)), T, fuseaxes(S, axes_codomain), fuseaxes(S, axes_domain)
+    )
+    return GradedArray(m, axes_codomain, axes_domain)
 end
 
 for f! in (:rand!, :randn!)
@@ -728,7 +740,9 @@ function allocate_graded(
     else
         fuseaxes(S, axes_domain)
     end
-    m = FusedGradedMatrix{T}(undef, coupled_codomain, coupled_domain)
+    m = similar_fusedgradedmatrix(
+        buffer(matricize(a1)), T, coupled_codomain, coupled_domain
+    )
     return GradedArray(m, axes_codomain, axes_domain)
 end
 
