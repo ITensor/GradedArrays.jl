@@ -128,12 +128,6 @@ function FusedGradedVector{T}(::UndefInitializer, axis::AbstractGradedOneTo) whe
     return FusedGradedVector(Vector{T}(undef, sum(datalengths(axis); init = 0)), axis)
 end
 
-function similar_fusedgradedvector(
-        buffer::AbstractArray, ::Type{T}, axis::AbstractGradedOneTo
-    ) where {T}
-    return FusedGradedVector(similar(buffer, T, sum(datalengths(axis); init = 0)), axis)
-end
-
 # Build from `sector => data` pairs, or a `Dictionary` keyed by sector. The sectors must be sorted
 # and unique.
 function fusedgradedvector(sectordata)
@@ -167,7 +161,6 @@ axes_codomain(v::FusedGradedVector) = (v.axis,)
 axes_domain(v::FusedGradedVector) = ()
 
 Base.dataids(v::FusedGradedVector) = Base.dataids(v.buffer)
-buffer(v::FusedGradedVector) = v.buffer
 
 # Reduce each block on its own device, then combine the results. `init` is passed only to the
 # outer fold, since applying it per block would be wrong for `sum(v; init = 10)`.
@@ -213,20 +206,14 @@ function Base.similar(v::FusedGradedVector, ::Type{T}) where {T}
     return FusedGradedVector(similar(v.buffer, T), axis(v), v.datalayout)
 end
 function Base.similar(v::FusedGradedVector, axis::FusedGradedOneTo{S}) where {S}
-    return similar_fusedgradedvector(v.buffer, eltype(v), axis)
+    return similar(v, eltype(v), axis)
 end
 function Base.similar(
         v::FusedGradedVector,
         ::Type{T},
         axis::FusedGradedOneTo{S}
     ) where {T, S}
-    if T <: Number
-        return similar_fusedgradedvector(v.buffer, T, axis)
-    elseif T <: AbstractVector
-        return similar_fusedgradedvector(v.buffer, eltype(T), axis)
-    else
-        throw(ArgumentError("invalid type $T"))
-    end
+    return FusedGradedVector(similar(v.buffer, T, sum(datalengths(axis); init = 0)), axis)
 end
 
 # The generic fallback would allocate a `GradedArray` through `similar_map`.

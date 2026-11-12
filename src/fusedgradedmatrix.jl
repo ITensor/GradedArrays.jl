@@ -75,18 +75,6 @@ function FusedGradedMatrix{T}(
     return FusedGradedMatrix(buffer, cod, dom, datalayout)
 end
 
-function similar_fusedgradedmatrix(
-        buffer::AbstractArray, ::Type{T}, codomain::AbstractGradedOneTo,
-        domain::AbstractGradedOneTo
-    ) where {T}
-    cod = FusedGradedOneTo(codomain)
-    dom = FusedGradedOneTo(domain)
-    datalayout = sectordatalayout(cod, dom)
-    return FusedGradedMatrix(
-        similar(buffer, T, bufferlength(datalayout)), cod, dom, datalayout
-    )
-end
-
 # Lets a caller forward its own buffer type, for example a GPU array.
 function FusedGradedMatrix{T, S, V}(
         ::UndefInitializer, codomain::AbstractGradedOneTo, domain::AbstractGradedOneTo
@@ -157,7 +145,6 @@ axes_domain(m::FusedGradedMatrix) = (m.axis_domain,)
 
 # Lets `Base.mightalias` detect sharing with the buffer and its wrappers.
 Base.dataids(m::FusedGradedMatrix) = Base.dataids(m.buffer)
-buffer(m::FusedGradedMatrix) = m.buffer
 
 # ========================  setsectors  ========================
 
@@ -205,7 +192,7 @@ function Base.similar(
         codomain::FusedGradedOneTo{S},
         domain::FusedGradedOneTo{S}
     ) where {S}
-    return similar_fusedgradedmatrix(m.buffer, eltype(m), codomain, domain)
+    return similar(m, eltype(m), codomain, domain)
 end
 function Base.similar(
         m::FusedGradedMatrix,
@@ -213,11 +200,15 @@ function Base.similar(
         codomain::FusedGradedOneTo{S},
         domain::FusedGradedOneTo{S}
     ) where {T, S}
-    if T <: Number
-        return similar_fusedgradedmatrix(m.buffer, T, codomain, domain)
-    elseif T <: AbstractMatrix
-        return similar_fusedgradedmatrix(m.buffer, eltype(T), codomain, domain)
-    else
-        throw(ArgumentError("invalid type $T"))
-    end
+    datalayout = sectordatalayout(codomain, domain)
+    buffer = similar(m.buffer, T, bufferlength(datalayout))
+    return FusedGradedMatrix(buffer, codomain, domain, datalayout)
+end
+# A single axis gives a `FusedGradedVector`, as `similar(::Matrix, T, (n,))` gives a `Vector`.
+function Base.similar(
+        m::FusedGradedMatrix,
+        ::Type{T},
+        axis::FusedGradedOneTo{S}
+    ) where {T, S}
+    return FusedGradedVector(similar(m.buffer, T, sum(datalengths(axis); init = 0)), axis)
 end
