@@ -99,4 +99,16 @@ end
     @test buffer.offset == sizeof(parent(m))
     TA.allocator_reset!(buffer, checkpoint)
     @test buffer.offset == 0
+
+    # An out-of-place result comes from `output_allocator`, unless it is marked `temporary`.
+    m = TA.matricize(a, (2,), (3, 1); allocator = buffer)
+    @test UInt(pointer(parent(m))) ≠ UInt(pointer(buffer.buffer))
+    @test buffer.offset == 0
+    checkpoint = TA.allocator_checkpoint!(buffer)
+    m_temporary = TA.matricize(a, (2,), (3, 1); allocator = TA.temporary(buffer))
+    @test m_temporary == m
+    @test UInt(pointer(parent(m_temporary))) == UInt(pointer(buffer.buffer))
+    @test buffer.offset == sizeof(parent(m_temporary))
+    TA.allocator_reset!(buffer, checkpoint)
+    @test buffer.offset == 0
 end

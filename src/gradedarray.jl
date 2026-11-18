@@ -780,7 +780,8 @@ function _contractpermconjadd_graded!(
         twist1 = copy1 ⊻ copy2 ? copy1 : length(a1) < length(a2)
         twist2 = !twist1
     end
-    kwargs = (; alg = algorithm.permute_alg, allocator = TA.allocator(algorithm))
+    kwargs =
+        (; alg = algorithm.permute_alg, allocator = TA.temporary(TA.allocator(algorithm)))
     a1_mat = if twist1
         twisted_matricizeconj(
             isconj1, a1, perm1_codomain, perm1_domain, :domain; kwargs...
