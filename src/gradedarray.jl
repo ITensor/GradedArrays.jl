@@ -64,6 +64,10 @@ TensorAlgebra.matricize(fa::GradedArray) = fa.matricized
 
 Base.dataids(fa::GradedArray) = Base.dataids(matricize(fa))
 
+function Adapt.adapt_structure(to, fa::GradedArray)
+    return GradedArray(adapt(to, matricize(fa)), axes_codomain(fa), axes_domain(fa))
+end
+
 # ============================  block indexing (unique fusion)  ============================
 # Unique fusion only: for a non-abelian symmetry the leg sectors of a `Block` don't determine the
 # block.

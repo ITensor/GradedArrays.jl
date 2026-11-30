@@ -54,6 +54,7 @@ axes_codomain(d::FusedGradedDiagonal) = (axis(MAK.diagview(d)),)
 axes_domain(d::FusedGradedDiagonal) = (axis(MAK.diagview(d)),)
 
 Base.dataids(d::FusedGradedDiagonal) = Base.dataids(MAK.diagview(d))
+Adapt.adapt_structure(to, d::FusedGradedDiagonal) = FusedGradedDiagonal(adapt(to, d.diag))
 
 function Base.similar(d::FusedGradedDiagonal, ::Type{T}) where {T}
     return FusedGradedDiagonal(similar(MAK.diagview(d), T))

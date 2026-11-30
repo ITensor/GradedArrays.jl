@@ -146,6 +146,11 @@ axes_domain(m::FusedGradedMatrix) = (m.axis_domain,)
 # Lets `Base.mightalias` detect sharing with the buffer and its wrappers.
 Base.dataids(m::FusedGradedMatrix) = Base.dataids(m.buffer)
 
+function Adapt.adapt_structure(to, m::FusedGradedMatrix)
+    buffer = adapt(to, m.buffer)
+    return FusedGradedMatrix(buffer, m.axis_codomain, m.axis_domain, m.datalayout)
+end
+
 # ========================  setsectors  ========================
 
 function setsectors(m::FusedGradedMatrix, ss::AbstractVector)

@@ -39,6 +39,9 @@ axes_codomain(a::AdjointFusedGradedArray) = axes_domain(parent(a))
 axes_domain(a::AdjointFusedGradedArray) = axes_codomain(parent(a))
 
 Base.dataids(a::AdjointFusedGradedArray) = Base.dataids(parent(a))
+function Adapt.adapt_structure(to, a::AdjointFusedGradedArray)
+    return AdjointFusedGradedArray(adapt(to, parent(a)))
+end
 
 # Allocate through the parent over the adjoint's own (swapped) axes. A diagonal parent has its own
 # method in `fusedgradeddiagonal.jl`, since explicit axes would densify it.
