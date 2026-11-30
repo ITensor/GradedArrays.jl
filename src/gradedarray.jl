@@ -876,9 +876,8 @@ function TensorAlgebra.unmatricizeadd!(
     end
     # The permutation back follows the codomain/domain split of `a_dest`, which the graded
     # `bipermutedimsconjadd!` requires.
-    axes_codomain_m, axes_domain_m = TensorAlgebra.bipartition_axes(
-        axes(a_dest), invperm_codomain, invperm_domain
-    )
+    axes_codomain_m = map(i -> axes(a_dest, i), invperm_codomain)
+    axes_domain_m = map(i -> conj(axes(a_dest, i)), invperm_domain)
     tmp = GradedArray(m, axes_codomain_m, axes_domain_m)
     perm_dest = TupleTools.invperm((invperm_codomain..., invperm_domain...))
     ndims_cod_dest = ndims_codomain(a_dest)
