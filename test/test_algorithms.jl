@@ -112,6 +112,13 @@ end
     @test buffer.offset == sizeof(parent(m_temporary))
     TA.allocator_reset!(buffer, checkpoint)
     @test buffer.offset == 0
+
+    # A fused matrix is copied into the allocator too.
+    m_copy = TA.matricizeconjcopy(false, m, (1,), (2,); allocator = TA.temporary(buffer))
+    @test m_copy == m
+    @test UInt(pointer(parent(m_copy))) == UInt(pointer(buffer.buffer))
+    TA.allocator_reset!(buffer, checkpoint)
+    @test buffer.offset == 0
 end
 
 @testset "factorizations with a permute algorithm and an allocator (U1)" begin
