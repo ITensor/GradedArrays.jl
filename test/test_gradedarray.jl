@@ -6,7 +6,6 @@ using GradedArrays: GradedArrays, FusedGradedDiagonal, FusedGradedMatrix, FusedG
     fSU2, fZ2, fusedgradeddiagonal, fusedgradedmatrix, fusedgradedvector, gradedrange,
     isblockdiag, isdual, issquare, ndims_codomain, ndims_domain, sectordata, structure,
     tensor_product, to_tensormap, with_block_indexing, with_scalar_indexing
-using JLArrays: JLArray
 using LinearAlgebra: Diagonal, diag, dot, lmul!, norm, rmul!
 using MatrixAlgebraKit: MatrixAlgebraKit as MAK
 using Random: randn!
@@ -15,6 +14,8 @@ using TensorAlgebra: TensorAlgebra, bipermutedims, contract, contractalign, eig_
 using TensorKit: TensorKit, @tensor
 using TensorKitSectors: TensorKitSectors as TKS
 using Test: @test, @test_throws, @testset
+
+include("setup.jl")
 
 # `GradedArray` delegates its heavy fusion-tree work (braiding, fermion signs, recoupling) to
 # `TensorKit.TensorMap`, so every check here validates against the corresponding TensorKit
@@ -405,7 +406,7 @@ end
                 ("U1", gradedrange([U1(0) => 2, U1(1) => 3])),
                 ("fZ2", gradedrange([fZ2(false) => 2, fZ2(true) => 3])),
             ),
-            arrayt in (Array, JLArray)
+            arrayt in arraytypes
 
         dev = adapt(arrayt)
         _, S, _ = MAK.svd_compact(matricize(randn((g,), (g,))))
@@ -417,10 +418,7 @@ end
     end
 
     @testset "allocations take the buffer type of an operand (arraytype=$arrayt)" for arrayt in
-        (
-            Array,
-            JLArray,
-        )
+        arraytypes
         dev = adapt(arrayt)
         ondev(m) = m.buffer isa arrayt
         g = gradedrange([U1(0) => 2, U1(1) => 3])
