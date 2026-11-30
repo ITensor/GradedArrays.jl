@@ -103,7 +103,7 @@ BC.instantiate(bc::BC.Broadcasted{<:AbstractGradedStyle}) = bc
 broadcast_array(a::TA.ScaledBroadcasted) = broadcast_array(TA.unscaled(a))
 broadcast_array(a::TA.ConjBroadcasted) = broadcast_array(parent(a))
 broadcast_array(a::TA.AddBroadcasted) = broadcast_array(first(TA.addends(a)))
-broadcast_array(a::TA.PermutedDims) = parent(a)
+broadcast_array(a::TA.PermutedDimsArray) = parent(a)
 broadcast_array(a::AbstractArray) = a
 
 # ---- fused graded arrays ----

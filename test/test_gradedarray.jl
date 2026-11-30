@@ -484,18 +484,19 @@ end
         @test back(a + c) ≈ back(a) + back(c)
     end
 
-    @testset "broadcasting through a PermutedDims operand" begin
-        # ITensorBase wraps by-name-aligned operands in `TensorAlgebra.PermutedDims`, so `similar`
-        # looks through it; a single wrapped operand would otherwise leave the operand filter empty.
+    @testset "broadcasting through a PermutedDimsArray operand" begin
+        # ITensorBase wraps by-name-aligned operands in `TensorAlgebra.PermutedDimsArray`, so
+        # `similar` looks through it; a single wrapped operand would otherwise leave the operand
+        # filter empty.
         i = gradedrange([SU2(0) => 1, SU2(1 // 2) => 1])
         j = gradedrange([SU2(0) => 2, SU2(1 // 2) => 1])
         a = randn((i,), (j,))
         b = randn((i,), (j,))
-        @test 2 .* TensorAlgebra.PermutedDims(a, (1, 2)) isa GradedArray
-        @test a .+ TensorAlgebra.PermutedDims(b, (1, 2)) isa GradedArray
+        @test 2 .* TensorAlgebra.PermutedDimsArray(a, (1, 2)) isa GradedArray
+        @test a .+ TensorAlgebra.PermutedDimsArray(b, (1, 2)) isa GradedArray
 
         S = fusedgradeddiagonal([SU2(0) => randn(2), SU2(1 // 2) => randn(1)])
-        out = 2 .* TensorAlgebra.PermutedDims(S, (1, 2))
+        out = 2 .* TensorAlgebra.PermutedDimsArray(S, (1, 2))
         @test out isa FusedGradedDiagonal
         @test diag(out) ≈ 2 .* diag(S)
     end
