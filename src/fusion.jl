@@ -82,11 +82,8 @@ function TensorAlgebra.matricizeconj!(
         dest::AbstractSectorArray{<:Any, <:Any, 2}, isconj::Bool, a::UniqueSectorArray,
         perm_codomain, perm_domain
     )
-    axes_perm = map(
-        i -> isconj ? conj(axes(a, i)) : axes(a, i), (perm_codomain..., perm_domain...)
-    )
-    axes_codomain, axes_domain =
-        TensorAlgebra.bipartition_axes(axes_perm, Val(length(perm_codomain)))
+    axes_codomain = map(i -> isconj ? conj(axes(a, i)) : axes(a, i), perm_codomain)
+    axes_domain = map(i -> isconj ? axes(a, i) : conj(axes(a, i)), perm_domain)
     bipermutedimsconjadd!(
         TensorAlgebra.unmatricizeview(dest, axes_codomain, axes_domain), isconj, a,
         perm_codomain, perm_domain, true, false
