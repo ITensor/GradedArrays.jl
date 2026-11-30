@@ -1,4 +1,5 @@
 [deps]
+Adapt = "79e6a3ab-5dfb-504d-930d-738a2a938a0e"
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 BlockArrays = "8e7c35d0-a365-5155-bbbb-fb81a777f24e"
 Dictionaries = "85a47980-9c8c-11e8-2b9f-f7ca1fa99fb4"
@@ -23,6 +24,7 @@ VectorInterface = "409d34a3-91d5-4945-b6ec-7529ddf182d8"
 path = ".."
 
 [compat]
+Adapt = "4"
 Aqua = "0.8.11"
 BlockArrays = "1.6"
 Dictionaries = "0.4"
