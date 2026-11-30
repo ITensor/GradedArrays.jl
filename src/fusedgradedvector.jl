@@ -162,6 +162,10 @@ axes_domain(v::FusedGradedVector) = ()
 
 Base.dataids(v::FusedGradedVector) = Base.dataids(v.buffer)
 
+function Adapt.adapt_structure(to, v::FusedGradedVector)
+    return FusedGradedVector(adapt(to, v.buffer), v.axis, v.datalayout)
+end
+
 # Reduce each block on its own device, then combine the results. `init` is passed only to the
 # outer fold, since applying it per block would be wrong for `sum(v; init = 10)`.
 function Base.mapreduce(f, op, v::FusedGradedVector; kwargs...)
