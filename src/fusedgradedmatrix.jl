@@ -207,6 +207,17 @@ function Base.similar(m::FusedGradedMatrix, ::Type{T}) where {T}
         similar(m.buffer, T), axis_codomain(m), axis_domain(m), m.datalayout
     )
 end
+
+# The copy keeps the buffer layout of `src`, with the buffer from `allocator`.
+function TensorAlgebra.allocate_output(
+        ::typeof(TA.bipermutedimsconj), isconj::Bool, src::FusedGradedMatrix,
+        perm_codomain::Tuple{Int}, perm_domain::Tuple{Int}; allocator = TA.DefaultAllocator()
+    )
+    check_input(TA.bipermutedimsconj, isconj, src, perm_codomain, perm_domain)
+    perm_codomain == (1,) || return similar(src')
+    buffer = TA.similar_map(allocator, src.buffer, eltype(src), axes(src.buffer), ())
+    return FusedGradedMatrix(buffer, axis_codomain(src), axis_domain(src), src.datalayout)
+end
 function Base.similar(
         m::FusedGradedMatrix,
         codomain::FusedGradedOneTo{S},

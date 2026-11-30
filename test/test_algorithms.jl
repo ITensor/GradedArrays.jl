@@ -116,10 +116,17 @@ end
 
 @testset "factorizations with a permute algorithm and an allocator (U1)" begin
     # A Hermitian positive semi-definite map from dimensions `(2, 1)` to `(3, 4)`, so every
-    # factorization applies and the matricization permutes.
+    # factorization applies and the matricization permutes. It is also factorized at its stored
+    # split and as a fused matrix, which need no permutation but are still copied into the
+    # allocator.
     m = matricize(randn((i, j), (i, j)))
-    a = TA.permutedims(GradedArray(m * m', (i, j), (i, j)), (2, 1), (3, 4))
-    perm_codomain, perm_domain = (2, 1), (3, 4)
+    m = m * m'
+    a = TA.permutedims(GradedArray(m, (i, j), (i, j)), (2, 1), (3, 4))
+    inputs = (
+        ("permuted", a, (2, 1), (3, 4)),
+        ("identity", GradedArray(m, (i, j), (i, j)), (1, 2), (3, 4)),
+        ("fused", m, (1,), (2,)),
+    )
     trunc = truncrank(3)
     fs_kwargs = (
         (TA.qr_compact, (;)), (TA.qr_full, (;)), (TA.lq_compact, (;)),
@@ -133,16 +140,22 @@ end
         (TA.left_null, (;)), (TA.right_null, (;)), (TA.project_hermitian, (;)),
         (TA.sqrth_safe, (;)), (TA.invsqrth_safe, (;)), (TA.sqrth_invsqrth_safe, (;)),
     )
+    # These do not overwrite their input, so they read an unpermuted input in place.
+    readonly = (TA.sqrth_safe, TA.invsqrth_safe, TA.sqrth_invsqrth_safe)
     tocompare(x) = x isa GradedArray ? TensorKit.TensorMap(x) : x
     issame(F1, F2) = all(map((x, y) -> tocompare(x) ≈ tocompare(y), F1, F2))
-    @testset "$f" for (f, kwargs) in fs_kwargs
+    @testset "$f ($name)" for (name, a, perm_codomain, perm_domain) in inputs,
+            (f, kwargs) in fs_kwargs
+
         F = f(a, perm_codomain, perm_domain; kwargs...)
         F = F isa Tuple ? F : (F,)
+        copies = name == "permuted" || f ∉ readonly
 
         permute_alg = CountingPermute()
         F_alg = f(a, perm_codomain, perm_domain; permute_alg, kwargs...)
         @test issame(F_alg isa Tuple ? F_alg : (F_alg,), F)
-        @test permute_alg.count[] == 1
+        # The fused matrix is copied without permuting.
+        @test permute_alg.count[] == (copies && name != "fused")
 
         buffer = BufferAllocator()
         # The first call sizes the buffer, the second is served from it.
@@ -151,8 +164,8 @@ end
             @test issame(F_buffer isa Tuple ? F_buffer : (F_buffer,), F)
             @test buffer.offset == 0
         end
-        # `project_hermitian` returns its input, so it does not take it from the allocator.
-        @test (buffer.max_offset > 0) == (f !== TA.project_hermitian)
+        # `project_hermitian` returns its input copy, so it does not take it from the allocator.
+        @test (buffer.max_offset > 0) == (copies && f !== TA.project_hermitian)
         F_buffer = f(a, perm_codomain, perm_domain; allocator = buffer, kwargs...)
         F_buffer = F_buffer isa Tuple ? F_buffer : (F_buffer,)
         # Overwrite the released matricized input: no factor may share memory with it.
