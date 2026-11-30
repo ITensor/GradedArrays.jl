@@ -419,6 +419,7 @@ end
 
     @testset "allocations take the buffer type of an operand (arraytype=$arrayt)" for arrayt in
         arraytypes
+
         dev = adapt(arrayt)
         ondev(m) = m.buffer isa arrayt
         g = gradedrange([U1(0) => 2, U1(1) => 3])
