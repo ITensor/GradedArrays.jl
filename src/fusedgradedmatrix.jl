@@ -75,6 +75,25 @@ function FusedGradedMatrix{T}(
     return FusedGradedMatrix(buffer, cod, dom, datalayout)
 end
 
+# A `FusedGradedMatrix` over the given axes, with its buffer from `allocator` and of the type of
+# the buffer of `prototype`.
+function similar_fusedgradedmatrix(
+        allocator, prototype, ::Type{T}, codomain::AbstractGradedOneTo,
+        domain::AbstractGradedOneTo
+    ) where {T}
+    cod = FusedGradedOneTo(codomain)
+    dom = FusedGradedOneTo(domain)
+    datalayout = sectordatalayout(cod, dom)
+    buffer = TA.similar_map(
+        allocator, storage_prototype(prototype), T,
+        (Base.OneTo(bufferlength(datalayout)),), ()
+    )
+    return FusedGradedMatrix(buffer, cod, dom, datalayout)
+end
+# The dense vector holding the data of a graded array.
+storage_prototype(buffer::DenseVector) = buffer
+storage_prototype(a::AbstractFusedGradedArray) = storage_prototype(parent(a))
+
 # Lets a caller forward its own buffer type, for example a GPU array.
 function FusedGradedMatrix{T, S, V}(
         ::UndefInitializer, codomain::AbstractGradedOneTo, domain::AbstractGradedOneTo
@@ -187,6 +206,17 @@ function Base.similar(m::FusedGradedMatrix, ::Type{T}) where {T}
     return FusedGradedMatrix(
         similar(m.buffer, T), axis_codomain(m), axis_domain(m), m.datalayout
     )
+end
+
+# The copy keeps the buffer layout of `src`, with the buffer from `allocator`.
+function TensorAlgebra.allocate_output(
+        ::typeof(TA.bipermutedimsconj), isconj::Bool, src::FusedGradedMatrix,
+        perm_codomain::Tuple{Int}, perm_domain::Tuple{Int}; allocator = TA.DefaultAllocator()
+    )
+    check_input(TA.bipermutedimsconj, isconj, src, perm_codomain, perm_domain)
+    perm_codomain == (1,) || return similar(src')
+    buffer = TA.similar_map(allocator, src.buffer, eltype(src), axes(src.buffer), ())
+    return FusedGradedMatrix(buffer, axis_codomain(src), axis_domain(src), src.datalayout)
 end
 function Base.similar(
         m::FusedGradedMatrix,
