@@ -1,20 +1,17 @@
 using JLArrays: JLArray
-using Pkg: Pkg
 
-# Array types the device-storage tests loop over. Test arguments "cuda", "rocm" and "metal"
-# add that backend's array type, installing its package into the test environment if needed.
-const arraytypes = Any[Array, JLArray]
-const gpubackends = (
-    "cuda" => (:CUDA, :CuArray),
-    "rocm" => (:AMDGPU, :ROCArray),
-    "metal" => (:Metal, :MtlArray),
-)
-for (arg, (pkg, arrayt)) in gpubackends
-    arg in ARGS || continue
-    isnothing(Base.find_package(string(pkg))) && Pkg.add(string(pkg))
-    backend = Base.require(@__MODULE__, pkg)
-    # `invokelatest`, since the package was loaded after this loop started running.
-    Base.invokelatest(backend.functional) ||
-        error("test_args has \"$arg\", but $pkg.functional() is false")
-    push!(arraytypes, getproperty(backend, arrayt))
+# Array types the device tests loop over. "cpu" (the default) gives `Array` and `JLArray`;
+# "cuda" adds `CuArray`, so `test_args = ["cuda"]` alone runs those tests on the GPU only.
+const devices = let names = filter(!startswith("--"), ARGS)
+    unknown = setdiff(names, ["cpu", "cuda"])
+    isempty(unknown) || error("unknown test devices $unknown; expected \"cpu\" or \"cuda\"")
+    isempty(names) ? ["cpu"] : names
+end
+if "cuda" in devices
+    using CUDA: CUDA, CuArray
+end
+const arraytypes = "cpu" in devices ? Any[Array, JLArray] : Any[]
+if "cuda" in devices
+    CUDA.functional() || error("test device \"cuda\" requested, but CUDA is not functional")
+    push!(arraytypes, CuArray)
 end
