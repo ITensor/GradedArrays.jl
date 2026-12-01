@@ -347,8 +347,8 @@ function TensorAlgebra.similar_map(
         axes_domain::Tuple{Vararg{AbstractGradedOneTo}}
     ) where {T}
     S = sectortype(fa)
-    codomain = FusedGradedOneTo(fuseaxes(S, axes_codomain))
-    domain = FusedGradedOneTo(fuseaxes(S, axes_domain))
+    codomain = fuseaxes(S, axes_codomain)
+    domain = fuseaxes(S, axes_domain)
     m = similar(matricize(fa), T, codomain, domain)
     return GradedArray(m, axes_codomain, axes_domain)
 end
@@ -736,12 +736,12 @@ function allocate_graded(
     coupled_codomain = if ismultisetequal(axes_codomain, GA.axes_codomain(a1))
         axis_codomain(matricize(a1))
     else
-        FusedGradedOneTo(fuseaxes(S, axes_codomain))
+        fuseaxes(S, axes_codomain)
     end
     coupled_domain = if ismultisetequal(axes_domain, GA.axes_domain(a2))
         axis_domain(matricize(a2))
     else
-        FusedGradedOneTo(fuseaxes(S, axes_domain))
+        fuseaxes(S, axes_domain)
     end
     m = similar(matricize(a1), T, coupled_codomain, coupled_domain)
     return GradedArray(m, axes_codomain, axes_domain)
