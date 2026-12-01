@@ -161,6 +161,7 @@ axes_codomain(v::FusedGradedVector) = (v.axis,)
 axes_domain(v::FusedGradedVector) = ()
 
 Base.dataids(v::FusedGradedVector) = Base.dataids(v.buffer)
+Base.parent(v::FusedGradedVector) = v.buffer
 
 function Adapt.adapt_structure(to, v::FusedGradedVector)
     return FusedGradedVector(adapt(to, v.buffer), v.axis, v.datalayout)

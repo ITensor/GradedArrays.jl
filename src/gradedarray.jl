@@ -63,6 +63,8 @@ TensorAlgebra.has_bipartition(::GradedArray) = true
 TensorAlgebra.matricize(fa::GradedArray) = fa.matricized
 
 Base.dataids(fa::GradedArray) = Base.dataids(matricize(fa))
+# Unwrapping `parent` repeatedly reaches the flat storage buffer, which `TensorAlgebra.data` uses.
+Base.parent(fa::GradedArray) = matricize(fa)
 
 function Adapt.adapt_structure(to, fa::GradedArray)
     return GradedArray(adapt(to, matricize(fa)), axes_codomain(fa), axes_domain(fa))
