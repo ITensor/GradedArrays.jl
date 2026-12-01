@@ -1,19 +1,18 @@
 import GradedArrays
 using BlockArrays: Block, blocklength
 using GradedArrays: FusedGradedDiagonal, FusedGradedMatrix, FusedGradedVector,
-    FusedSectorMatrix, GradedArray, GradedOneTo, SU2, SectorOneTo, SectorOnesVector, U1,
-    UniqueSectorArray, UniqueSectorDelta, axis_codomain, axis_domain, data, datalengths,
-    dual, eachblockstoredindex, eachsectoraxis, flip, fusedgradeddiagonal,
-    fusedgradedmatrix, fusedgradedvector, fusesectors, gradedrange, isdual, sector,
-    sectoraxes, sectordata, sectors, sectortype, tensor_product, with_block_indexing,
-    with_scalar_indexing
+    FusedSectorMatrix, GradedArray, GradedOneTo, SU2, SectorIdentity, SectorOneTo,
+    SectorOnesVector, U1, UniqueSectorArray, UniqueSectorDelta, axis_codomain, axis_domain,
+    data, datalengths, dual, eachblockstoredindex, eachstructureaxis, fU1, flip,
+    fusedgradeddiagonal, fusedgradedmatrix, fusedgradedvector, fusesectors, gradedrange,
+    isdual, sector, sectordata, sectors, sectortype, structure, structureaxes,
+    tensor_product, with_block_indexing, with_scalar_indexing
 using LinearAlgebra: I, tr
 using MatrixAlgebraKit: MatrixAlgebraKit as MAK
 using Random: randn!
-using TensorAlgebra: TensorAlgebra, MatricizeStyle, contract, contractalign,
+using TensorAlgebra: TensorAlgebra, contract, contractalign, has_bipartition,
     linearbroadcasted, matricize, unmatricize
-using TensorKitSectors: FermionNumber
-using Test: @test, @test_broken, @test_throws, @testset
+using Test: @test, @test_throws, @testset
 
 @testset "UniqueSectorArray linear broadcasting" begin
     s = UniqueSectorArray(randn!(Matrix{ComplexF64}(undef, 2, 2)), (U1(0), dual(U1(0))))
@@ -36,7 +35,7 @@ using Test: @test, @test_broken, @test_throws, @testset
     cst = conj.(s) .- conj.(t) ./ β
     @test cst isa UniqueSectorArray
     @test Array(cst) ≈ conj.(Array(s)) .- conj.(Array(t)) ./ β
-    @test sectoraxes(cst) == sectoraxes(conj(s))
+    @test structureaxes(cst) == structureaxes(conj(s))
     @test Array(conj.(s)) ≈ conj(Array(s))
 
     # Conjugating only some operands leaves dualized axes against non-dual ones: rejected.
@@ -71,8 +70,8 @@ end
     s = UniqueSectorArray(data, (U1(0), dual(U1(1))))
     sp = permutedims(s, (2, 1))
     @test sp isa UniqueSectorArray
-    @test sectoraxes(sp, 1) == dual(U1(1))
-    @test sectoraxes(sp, 2) == U1(0)
+    @test structureaxes(sp, 1) == dual(U1(1))
+    @test structureaxes(sp, 2) == U1(0)
     @test Array(sp) ≈ permutedims(data)
 end
 
@@ -81,9 +80,9 @@ end
     s = UniqueSectorArray(data, (U1(0), U1(1), U1(2)))
     sp = permutedims(s, (3, 1, 2))
     @test sp isa UniqueSectorArray
-    @test sectoraxes(sp, 1) == U1(2)
-    @test sectoraxes(sp, 2) == U1(0)
-    @test sectoraxes(sp, 3) == U1(1)
+    @test structureaxes(sp, 1) == U1(2)
+    @test structureaxes(sp, 2) == U1(0)
+    @test structureaxes(sp, 3) == U1(1)
     @test Array(sp) ≈ permutedims(data, (3, 1, 2))
 end
 
@@ -331,19 +330,19 @@ end
     # and unmatricizing back recovers the scalar as a rank-0 graded array.
     a = GradedArray{Float64, U1}(undef, (), ())
     a[] = 4.0
-    m = matricize(GradedArrays.GradedMatricize(), a, Val(0))
+    m = matricize(a, Val(0))
     @test m isa FusedGradedMatrix{Float64}
     @test size(m) == (1, 1)
     @test data(m[Block(1, 1)]) == fill(4.0, 1, 1)
 
     # `unmatricize` recovers a rank-0 graded array, like the higher-rank path.
-    back = unmatricize(GradedArrays.GradedMatricize(), m, (), ())
+    back = unmatricize(m, (), ())
     @test back isa GradedArray{Float64, <:Any, 0}
     @test back[] == 4.0
 
     # Axes that fuse to a different coupled space than `m` are rejected.
     g = gradedrange([U1(0) => 2, U1(1) => 3])
-    @test_throws ArgumentError unmatricize(GradedArrays.GradedMatricize(), m, (g,), ())
+    @test_throws ArgumentError unmatricize(m, (g,), ())
 end
 
 @testset "unmatricize UniqueSectorMatrix with SectorOneTo axes" begin
@@ -454,7 +453,7 @@ end
 
 @testset "FusedGradedMatrix conj is disallowed ($label)" for (label, sectorpairs) in (
         "bosonic" => [U1(0) => 1, U1(1) => 2, U1(2) => 1],
-        "fermionic" => [FermionNumber(0) => 1, FermionNumber(1) => 2, FermionNumber(2) => 1],
+        "fermionic" => [fU1(0) => 1, fU1(1) => 2, fU1(2) => 1],
     )
     # `conj` would dualize each coupled sector, flipping the first axis to dual, which the fused
     # storage types disallow. The dotted form is rejected by the constructor invariant when it
@@ -508,7 +507,7 @@ end
     v = randn!(
         FusedGradedVector{ComplexF64}(
             undef,
-            gradedrange([FermionNumber(n) => l for (n, l) in zip(0:2, (1, 2, 1))])
+            gradedrange([fU1(n) => l for (n, l) in zip(0:2, (1, 2, 1))])
         )
     )
     @test_throws ErrorException conj(v)
@@ -523,8 +522,8 @@ end
         [SU2(0), SU2(1 // 2), SU2(1)] .=>
             [Float64[10.0], Float64[20.0], Float64[30.0]]
     )
-    @test sector(view(v, Block(2))) isa SectorOnesVector
-    @test Array(sector(view(v, Block(2)))) == ones(2)
+    @test structure(view(v, Block(2))) isa SectorOnesVector
+    @test Array(structure(view(v, Block(2)))) == ones(2)
     @test Array(v) == [10.0, 20.0, 20.0, 30.0, 30.0, 30.0]
 end
 
@@ -575,66 +574,64 @@ end
 
 # The identity bipermutation for a split after `k` dimensions, plus the hook spellings it feeds.
 splitperms(a, k) = (ntuple(identity, k), ntuple(i -> k + i, ndims(a) - k))
-function is_split_view(style, a, k)
+function is_split_view(a, k)
     return TensorAlgebra.is_output_view(
-        TensorAlgebra.matricizeop, style, identity, a, splitperms(a, k)...
+        TensorAlgebra.matricizeop, identity, a, splitperms(a, k)...
     )
 end
-function split_view(style, a, k)
-    return TensorAlgebra.matricizeopview(style, identity, a, splitperms(a, k)...)
+function split_view(a, k)
+    return TensorAlgebra.matricizeopview(identity, a, splitperms(a, k)...)
 end
-function split_copy(style, a, k)
-    return TensorAlgebra.matricizeopcopy(style, identity, a, splitperms(a, k)...)
+function split_copy(a, k)
+    return TensorAlgebra.matricizeopcopy(identity, a, splitperms(a, k)...)
 end
 
 @testset "matricize hook coherence" begin
     g = gradedrange([U1(0) => 2, U1(1) => 3])
     a = randn(Float64, (g, g), (g, g))
-    style = MatricizeStyle(a)
 
     # The stored split is declared shared and its view is the stored matrix itself; the copy
     # leaf is detached even there.
-    @test is_split_view(style, a, 2)
-    @test split_view(style, a, 2) === matricize(a)
-    @test split_copy(style, a, 2).buffer !== matricize(a).buffer
+    @test is_split_view(a, 2)
+    @test split_view(a, 2) === matricize(a)
+    @test split_copy(a, 2).buffer !== matricize(a).buffer
 
     # A bend is not declared shared; `matricize` routes it to the copy leaf.
-    @test !is_split_view(style, a, 1)
-    @test matricize(style, a, Val(1)).buffer !== matricize(a).buffer
+    @test !is_split_view(a, 1)
+    @test matricize(a, Val(1)).buffer !== matricize(a).buffer
 
     # A matrix-level fused array is already matricized at the `{1,1}` split: the view is the
     # array itself, the copy leaf is detached, and any other split is rejected. The lazy adjoint
     # goes through the same leaves and materializes its copy.
     ma = matricize(a)
     for m in (ma, ma')
-        @test is_split_view(style, m, 1)
-        @test split_view(style, m, 1) === m
-        mcopy = split_copy(style, m, 1)
+        @test is_split_view(m, 1)
+        @test split_view(m, 1) === m
+        mcopy = split_copy(m, 1)
         @test mcopy == m
         @test mcopy.buffer !== ma.buffer
-        @test !is_split_view(style, m, 2)
-        @test_throws ArgumentError matricize(style, m, Val(2))
+        @test !is_split_view(m, 2)
+        @test_throws ArgumentError matricize(m, Val(2))
     end
 
     # A diagonal is already a matrix: the `{1,1}` split is the shared view, and its copy leaf
     # stays diagonal but detached.
     d = fusedgradeddiagonal([U1(0) => randn(2), U1(1) => randn(3)])
-    @test is_split_view(style, d, 1)
-    @test split_view(style, d, 1) === d
-    dcopy = split_copy(style, d, 1)
+    @test is_split_view(d, 1)
+    @test split_view(d, 1) === d
+    dcopy = split_copy(d, 1)
     @test dcopy isa typeof(d)
     @test Array(dcopy) == Array(d)
     @test MAK.diagview(dcopy).buffer !== MAK.diagview(d).buffer
-    @test !is_split_view(style, d, 2)
-    @test_throws ArgumentError matricize(style, d, Val(2))
+    @test !is_split_view(d, 2)
+    @test_throws ArgumentError matricize(d, Val(2))
 
     # A `UniqueSectorArray` shares its reduced data at every in-order split, so the trait holds
     # there and only the copy leaf detaches.
     sa = UniqueSectorArray(randn(2, 3, 4), (U1(0), U1(1), dual(U1(1))))
-    sector_style = MatricizeStyle(sa)
-    @test is_split_view(sector_style, sa, 2)
-    sa_view = split_view(sector_style, sa, 2)
-    sa_copy = split_copy(sector_style, sa, 2)
+    @test is_split_view(sa, 2)
+    sa_view = split_view(sa, 2)
+    sa_copy = split_copy(sa, 2)
     @test Base.mightalias(data(sa_view), data(sa))
     @test !Base.mightalias(data(sa_copy), data(sa))
     @test Array(sa_copy) == Array(sa_view)
@@ -703,4 +700,19 @@ end
     dadj = TensorAlgebra.permutedimsop(conj, d, (2,), (1,))
     @test dadj isa typeof(d)
     @test Array(dadj) ≈ Array(d')
+end
+
+@testset "has_bipartition" begin
+    g = gradedrange([U1(0) => 2, U1(1) => 3])
+    a = randn(Float64, (g,), (g,))
+    @test a isa GradedArray
+    @test has_bipartition(a)
+    @test matricize(a) isa FusedGradedMatrix
+    @test has_bipartition(matricize(a))
+    @test has_bipartition(fusedgradedvector([U1(0) => randn(2), U1(1) => randn(3)]))
+    @test has_bipartition(fusedgradeddiagonal([U1(0) => randn(2), U1(1) => randn(3)]))
+    @test has_bipartition(SectorIdentity{Float64}(U1(1)))
+    @test has_bipartition(SectorOnesVector{Float64}(U1(1)))
+    @test has_bipartition(UniqueSectorDelta{Float64}((U1(0), dual(U1(0)))))
+    @test !has_bipartition(randn(2, 3))
 end

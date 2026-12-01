@@ -1,137 +1,87 @@
 using Dictionaries: Dictionaries, AbstractDictionary, Dictionary
-using MappedArrays: ReadonlyMappedArray, mappedarray
+using MappedArrays: mappedarray
 
-"""
-    FusedGradedOneTo{S<:SectorRange}
-
-A graded axis whose sectors are fused and sorted: each sector appears once and the
-sectors are in sorted order. This is the canonical form of the coupled-sector axes of a
-[`FusedGradedMatrix`](@ref), and it also matches the sorted-and-merged convention TensorKit
-uses for a `GradedSpace`.
-
-Stores the bare (non-dual) sector labels and their data lengths (multiplicities) as sorted
-parallel vectors — the same layout as a TensorKit `GradedSpace`, so the space conversion is
-a transcription of the stored vectors — plus a single `isdual` flag.
-"""
-struct FusedGradedOneTo{S <: SectorRange} <: AbstractGradedOneTo{S}
-    # The label vector is `Vector{labeltype(S)}`; a field type cannot be computed from a
-    # type parameter, so the field is loosely typed and `sectorlabels` recovers the concrete
-    # type via a typeassert.
-    labels::Vector
+# A graded axis whose sectors each appear once, in sorted order, as in a TensorKit `GradedSpace`.
+#
+# The sectors are stored in their TensorKitSectors form so that a `GradedSpace` can be built from
+# the stored vectors without copying. `I` is the TensorKitSectors sector type corresponding to
+# the `Sector`, used to aid conversion to and from TensorKit. Subject to change.
+struct FusedGradedOneTo{S <: Sector, I <: TKS.Sector} <: AbstractGradedOneTo{S}
+    tensorkit_sectors::Vector{I}
     datalengths::Vector{Int}
     isdual::Bool
     function FusedGradedOneTo(
-            labels::Vector{I}, datalengths::Vector{Int}, isdual::Bool
+            tensorkit_sectors::Vector{I}, datalengths::Vector{Int}, isdual::Bool
         ) where {I <: TKS.Sector}
-        length(labels) == length(datalengths) ||
+        length(tensorkit_sectors) == length(datalengths) ||
             throw(ArgumentError("sectors and datalengths must have the same length"))
-        issortedunique(labels) || throw(
+        issortedunique(tensorkit_sectors) || throw(
             ArgumentError(
-                "FusedGradedOneTo sectors must be sorted and unique: $(labels)"
+                "FusedGradedOneTo sectors must be sorted and unique: $(tensorkit_sectors)"
             )
         )
-        return new{SectorRange{I}}(labels, datalengths, isdual)
+        return new{gradedarrays_sectortype(I), I}(tensorkit_sectors, datalengths, isdual)
     end
 end
 
 issortedunique(v) = all(((a, b),) -> isless(a, b), zip(v, Iterators.drop(v, 1)))
 
-# Arrow defaults to non-dual.
-function FusedGradedOneTo(labels::Vector{<:TKS.Sector}, datalengths::Vector{Int})
-    return FusedGradedOneTo(labels, datalengths, false)
-end
-
-# `SectorRange` convenience: strip the sectors to their bare labels after checking they
-# carry no arrow of their own (the arrow is axis-level, passed via `isdual`).
 function FusedGradedOneTo(
-        sectors::Vector{S}, datalengths::Vector{Int}, isdual::Bool
-    ) where {S <: SectorRange}
-    all(s -> !TensorAlgebra.isdual(s), sectors) || throw(
-        ArgumentError(
-            "FusedGradedOneTo stores non-dual sectors; pass the arrow via `isdual`"
-        )
+        sectors::AbstractVector{S}, datalengths::AbstractVector{<:Integer},
+        isdual::Bool = false
+    ) where {S <: Sector}
+    return FusedGradedOneTo(
+        tensorkit_sectortype(S)[TKS.Sector(s) for s in sectors],
+        collect(Int, datalengths), isdual
     )
-    labels = labeltype(S)[label(s) for s in sectors]
-    return FusedGradedOneTo(labels, datalengths, isdual)
-end
-# Arrow defaults to non-dual.
-function FusedGradedOneTo(
-        sectors::Vector{S},
-        datalengths::Vector{Int}
-    ) where {S <: SectorRange}
-    return FusedGradedOneTo(sectors, datalengths, false)
 end
 
-# Dictionary convenience (e.g. a `map` over `sectordata`); the keys must already be in
-# canonical fused form.
+# The keys must already be sorted and unique.
 function FusedGradedOneTo(
-        sector_datalengths::AbstractDictionary{S, Int}, isdual::Bool
-    ) where {S <: SectorRange}
+        sector_datalengths::AbstractDictionary{S, Int}, isdual::Bool = false
+    ) where {S <: Sector}
     return FusedGradedOneTo(
         collect(keys(sector_datalengths)), collect(sector_datalengths), isdual
     )
 end
-# Arrow defaults to non-dual.
-function FusedGradedOneTo(
-        sector_datalengths::AbstractDictionary{S, Int}
-    ) where {S <: SectorRange}
-    return FusedGradedOneTo(sector_datalengths, false)
-end
 
 # ========================  primitive accessors  ========================
 
-# `sectors`/`datalengths`/`sectordatalengths` are zero-copy read-only views over the stored
-# parallel vectors — `sectors(g)` a `mappedarray` materializing `SectorRange`s on access (bare
-# labels reachable through `parent`), and, keyed by it, the `SortedArrayDictionary` from
-# `sectordatalengths` (lookups binary-search the sorted keys). Callers must not mutate the
-# vectors they wrap. `sectorlabels` is the internal bare-label primitive; the remaining
-# range-interface methods are shared via `AbstractGradedOneTo`.
+# Callers must not mutate the stored vectors, since a `GradedSpace` built from this axis aliases
+# them.
 TensorAlgebra.isdual(g::FusedGradedOneTo) = g.isdual
-sectorlabels(g::FusedGradedOneTo{SectorRange{I}}) where {I} = g.labels::Vector{I}
-function sectors(g::FusedGradedOneTo{SectorRange{I}}) where {I}
-    return mappedarray(SectorRange{I}, sectorlabels(g))
-end
+tensorkit_sectors(g::FusedGradedOneTo) = g.tensorkit_sectors
+# Wrapped in a closure because `mappedarray` reads a bare type argument as the element type of
+# the result rather than as the function producing it, and `Sector` is abstract.
+sectors(g::FusedGradedOneTo) = mappedarray(c -> Sector(c), tensorkit_sectors(g))
 datalengths(g::FusedGradedOneTo) = g.datalengths
 sectordatalengths(g::FusedGradedOneTo) = SortedArrayDictionary(sectors(g), datalengths(g))
 
-# Lenient per-sector length: the `get`-prefixed name marks the fallback to length 0 for a sector
-# the axis does not carry.
+# Length 0 for a sector the axis does not carry.
 getsectordatalengths(g::FusedGradedOneTo, c) = get(sectordatalengths(g), c, 0)
 
-# Position of sector `c` among the sorted sectors (its block index in the axis); the axis
-# stores each sector once, so the position is unique. Throws for an absent sector.
+# The block index of sector `c`. Throws for an absent sector.
 function sectorindex(g::FusedGradedOneTo, c)
     (hassector, t) = gettoken(sectordatalengths(g), c)
     hassector || throw(ArgumentError("sector $c is not in the axis"))
     return t
 end
 
-# Strip a vector of sectors to its bare labels. The lazy `sectors` view is a mapped view over a
-# label vector, so its parent is returned directly; any other vector is copied label by label.
-function to_labelvector(
-        cs::ReadonlyMappedArray{SectorRange{I}, 1, <:Vector, Type{SectorRange{I}}}
-    ) where {I}
-    return parent(cs)
-end
-function to_labelvector(cs::AbstractVector{S}) where {S <: SectorRange}
-    all(s -> !TensorAlgebra.isdual(s), cs) ||
-        throw(ArgumentError("sectors must be non-dual"))
-    return labeltype(S)[label(s) for s in cs]
-end
-
 # ========================  setsectors  ========================
 
-# Sectors of `ls` that `g` already has keep their lengths, the ones it lacks get length zero.
-# The walk that fills `lens` doubles as the coverage check: every stored label has to be
-# matched, which the test after the loop confirms. `ls` is stored as is, so axes set from the
-# same vector share it.
-function setsectors(g::FusedGradedOneTo{SectorRange{I}}, ls::Vector{I}) where {I}
-    gl, gd = sectorlabels(g), datalengths(g)
-    (ls === gl || ls == gl) && return g
-    lens = Vector{Int}(undef, length(ls))
+function setsectors(g::FusedGradedOneTo{S}, ss::Vector{S}) where {S}
+    return setsectors(g, tensorkit_sectortype(S)[TKS.Sector(s) for s in ss])
+end
+
+# `cs` is stored as is, so axes set from the same vector share it. The loop doubles as the check
+# that `cs` covers every stored sector.
+function setsectors(g::FusedGradedOneTo{S, I}, cs::Vector{I}) where {S, I}
+    gl, gd = tensorkit_sectors(g), datalengths(g)
+    (cs === gl || cs == gl) && return g
+    lens = Vector{Int}(undef, length(cs))
     i = 1
-    for k in eachindex(ls)
-        if i <= length(gl) && isequal(gl[i], ls[k])
+    for k in eachindex(cs)
+        if i <= length(gl) && isequal(gl[i], cs[k])
             lens[k] = gd[i]
             i += 1
         else
@@ -139,32 +89,27 @@ function setsectors(g::FusedGradedOneTo{SectorRange{I}}, ls::Vector{I}) where {I
         end
     end
     i > length(gl) || throw(
-        ArgumentError("sectors $(ls) do not cover the axis support $(gl)")
+        ArgumentError("sectors $(cs) do not cover the axis support $(gl)")
     )
-    return FusedGradedOneTo(ls, lens, isdual(g))
+    return FusedGradedOneTo(cs, lens, isdual(g))
 end
 
 # ========================  dual, flip  ========================
 
-# `dual` flips the arrow only; the stored (non-dual) labels and their order are unchanged,
-# so the fused+sorted invariant is preserved.
 function TensorAlgebra.dual(g::FusedGradedOneTo)
-    return FusedGradedOneTo(sectorlabels(g), datalengths(g), !isdual(g))
+    return FusedGradedOneTo(tensorkit_sectors(g), datalengths(g), !isdual(g))
 end
 
-# `flip` conjugates the sector labels and flips the arrow (matching `GradedOneTo`), leaving
-# the block sectors unchanged. Dualizing the labels generally reorders them, so re-sort to
-# restore the canonical fused form.
+# Conjugating the sectors can reorder them, so they are re-sorted.
 function flip(g::FusedGradedOneTo)
-    flipped = map(dual, sectorlabels(g))
+    flipped = map(TKS.dual, tensorkit_sectors(g))
     perm = sortperm(flipped)
     return FusedGradedOneTo(flipped[perm], datalengths(g)[perm], !isdual(g))
 end
 
 # ========================  show  ========================
 
-# Factor the `dual` to the outside — `dual(fusedgradedrange([...]))` — so the printed form is
-# compact and round-trips through the constructor.
+# Print `dual(fusedgradedrange([...]))` so the output round-trips through the constructor.
 function Base.show(io::IO, g::FusedGradedOneTo)
     isdual(g) && print(io, "dual(")
     print(io, "fusedgradedrange([")
@@ -190,56 +135,40 @@ end
 
 # ========================  fusedgradedrange constructors  ========================
 
-"""
-    fusedgradedrange(xs::AbstractVector{<:Pair{<:SectorRange, <:Integer}})
-
-Construct a non-dual [`FusedGradedOneTo`](@ref) from `sector => multiplicity` pairs. The sectors
-must be non-dual and already in canonical fused form (each once, in sorted order); non-canonical
-or dual input is rejected by the constructor. Wrap the result in `dual` for a dual axis.
-"""
-function fusedgradedrange(xs::AbstractVector{<:Pair{S, <:Integer}}) where {S <: SectorRange}
-    return FusedGradedOneTo(S[first(p) for p in xs], Int[last(p) for p in xs], false)
+# Construct a non-dual `FusedGradedOneTo` from `sector => multiplicity` pairs. The sectors must
+# already be sorted and unique.
+function fusedgradedrange(xs::AbstractVector{<:Pair})
+    return FusedGradedOneTo(map(p -> Sector(first(p)), xs), Int[last(p) for p in xs], false)
 end
 
 # ========================  conversions between graded-axis types  ========================
 
 FusedGradedOneTo(g::FusedGradedOneTo) = g
 
-# Fuse any graded axis into canonical form. This is value-preserving: the constructor rejects
-# unsorted/dual input rather than silently re-sorting. (`GradedOneTo` has a cached fast path
-# in `gradedoneto.jl`.)
+# Rejects unsorted or repeated sectors rather than re-sorting. Use `fusesectors` to merge them.
 function FusedGradedOneTo(g::AbstractGradedOneTo)
     return FusedGradedOneTo(sectors(g), datalengths(g), isdual(g))
 end
 
-# `convert` is a thin delegator to the constructor (the worker); `convert(::Type{T}, ::T)` from Base
-# gives the no-op on an already-fused axis.
 Base.convert(::Type{FusedGradedOneTo}, g::AbstractGradedOneTo) = FusedGradedOneTo(g)
-
-# ========================  mergesectors  ========================
-
-# Merge repeated sectors (summing their data lengths) and sort. The sectors are non-dual and
-# the arrow is axis-level, so merging them is exact and the arrow plays no part. Returns the
-# sorted sectors, each appearing once, as a view over their labels, and the summed data lengths.
-function mergesectors(
-        sectors::AbstractVector{S}, datalengths::AbstractVector{Int}
-    ) where {S <: SectorRange}
-    perm = sortperm(sectors)
-    merged_labels = Vector{labeltype(S)}(undef, 0)
-    merged_datalengths = Vector{Int}(undef, 0)
-    for p in perm
-        l = label(sectors[p])
-        if !isempty(merged_labels) && isequal(last(merged_labels), l)
-            merged_datalengths[end] += datalengths[p]
-        else
-            push!(merged_labels, l)
-            push!(merged_datalengths, datalengths[p])
-        end
-    end
-    return (mappedarray(SectorRange{labeltype(S)}, merged_labels), merged_datalengths)
-end
 
 # ========================  fusesectors  ========================
 
-# An already-fused axis is its own fused form.
 fusesectors(g::FusedGradedOneTo) = g
+
+# Sort the sectors and sum the data lengths of repeated sectors.
+function sortmergesectors(
+        sectors::AbstractVector{S}, datalengths::AbstractVector{Int}, isdual::Bool
+    ) where {S <: Sector}
+    merged_sectors = S[]
+    merged_datalengths = Int[]
+    for p in sortperm(sectors)
+        if !isempty(merged_sectors) && isequal(last(merged_sectors), sectors[p])
+            merged_datalengths[end] += datalengths[p]
+        else
+            push!(merged_sectors, sectors[p])
+            push!(merged_datalengths, datalengths[p])
+        end
+    end
+    return FusedGradedOneTo(merged_sectors, merged_datalengths, isdual)
+end

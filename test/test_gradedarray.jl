@@ -1,11 +1,11 @@
 using BlockArrays: Block, blocklengths, blocks
 using Dictionaries: dictionary
 using GradedArrays: GradedArrays, FusedGradedDiagonal, FusedGradedMatrix, FusedGradedOneTo,
-    FusedGradedVector, GradedArray, SU2, SectorRange, U1, UniqueSectorArray, Z2,
-    checksquare, data, dual, fusedgradeddiagonal, fusedgradedmatrix, fusedgradedvector,
-    gradedrange, isblockdiag, isdual, issquare, ndims_codomain, ndims_domain, sector,
-    sectordata, tensor_product, to_tensormap, with_block_indexing, with_scalar_indexing
-using LinearAlgebra: Diagonal, diag, lmul!, rmul!
+    FusedGradedVector, GradedArray, SU2, U1, UniqueSectorArray, Z2, checksquare, data, dual,
+    fSU2, fZ2, fusedgradeddiagonal, fusedgradedmatrix, fusedgradedvector, gradedrange,
+    isblockdiag, isdual, issquare, ndims_codomain, ndims_domain, sectordata, structure,
+    tensor_product, to_tensormap, with_block_indexing, with_scalar_indexing
+using LinearAlgebra: Diagonal, diag, dot, lmul!, norm, rmul!
 using MatrixAlgebraKit: MatrixAlgebraKit as MAK
 using Random: randn!
 using TensorAlgebra: TensorAlgebra, bipermutedims, contract, contractalign, eig_full,
@@ -20,8 +20,8 @@ using Test: @test, @test_throws, @testset
 # included on purpose: they exercise the leg-bend path in `matricize`, which is not a free
 # reshape for the block-diagonal storage.
 
-const fP0 = SectorRange(TKS.FermionParity(false))  # even parity
-const fP1 = SectorRange(TKS.FermionParity(true))   # odd parity
+const fP0 = fZ2(false)  # even parity
+const fP1 = fZ2(true)   # odd parity
 
 # Bring a contraction result to a canonical all-codomain `TensorMap` with legs in `want` order, so
 # results with different codomain/domain splits or operand orders compare with `≈`. Uses TensorKit's
@@ -32,6 +32,41 @@ function canonical(t, labels, want)
 end
 
 @testset "GradedArray" begin
+    @testset "inner product ($G, $T, split=$n)" for (G, g) in (
+                ("Z2", gradedrange([Z2(0) => 2, Z2(1) => 1])),
+                ("fZ2", gradedrange([fZ2(false) => 2, fZ2(true) => 1])),
+                ("SU2", gradedrange([SU2(0) => 2, SU2(1 // 2) => 1, SU2(1) => 1])),
+                ("fSU2", gradedrange([fSU2(0) => 2, fSU2(1 // 2) => 1, fSU2(1) => 1])),
+            ),
+            T in (Float64, ComplexF64),
+            n in 0:3
+
+        cod = ntuple(_ -> g, n)
+        dom = ntuple(_ -> g, 3 - n)
+        a = randn(T, cod, dom)
+        b = randn(T, cod, dom)
+        @test dot(a, a) ≈ norm(a)^2
+        @test_throws DimensionMismatch dot(a, randn(T, (g,), (g,)))
+        @test dot(a, b) ≈ dot(TensorKit.TensorMap(a), TensorKit.TensorMap(b))
+        @test dot(a, b) ≈ conj(dot(b, a))
+        for m in 0:3
+            b_repartitioned = bipermutedims(b, Tuple(1:m), Tuple((m + 1):3))
+            @test axes(b_repartitioned) == axes(b)
+            @test b_repartitioned ≈ b
+            @test dot(a, b_repartitioned) ≈ dot(a, b)
+        end
+    end
+
+    @testset "norm preserves the element type ($G, $T, p=$p)" for (G, g) in (
+                ("U1", gradedrange([U1(0) => 2, U1(1) => 3])),
+                ("SU2", gradedrange([SU2(0) => 2, SU2(1 // 2) => 1, SU2(1) => 1])),
+            ),
+            T in (Float32, Float64),
+            p in (1, 2, 3, Inf)
+
+        @test norm(randn(T, g, dual(g)), p) isa T
+    end
+
     @testset "construction and TensorMap round-trip ($G)" for (G, i, j) in (
             (
                 "U1",
@@ -272,7 +307,7 @@ end
                 for I in GradedArrays.eachblockstoredindex(fa)
                     Ip = Block(ntuple(d -> Int(Tuple(I)[perm[d]]), ndims(fa))...)
                     gt = fp[Ip]
-                    dest = UniqueSectorArray(similar(data(gt)), sector(gt))
+                    dest = UniqueSectorArray(similar(data(gt)), structure(gt))
                     TensorAlgebra.bipermutedimsopadd!(
                         dest,
                         identity,
@@ -517,6 +552,16 @@ end
         @test TensorKit.TensorMap(p) ≈
             TensorKit.permute(TensorKit.TensorMap(a3), ((2, 1), (3,)))
 
+        # The twist matches TensorKit's on any set of legs.
+        s = gradedrange([fSU2(0) => 2, fSU2(1 // 2) => 1])
+        for (x, y, z, w) in ((i, j, k, l), (s, dual(s), s, dual(s)))
+            a4 = randn((x, dual(y)), (z, dual(w)))
+            for dims in ((1,), (2,), (1, 3), (2, 4), (1, 2, 4))
+                @test TensorKit.TensorMap(TensorAlgebra.twist!(copy(a4), dims)) ==
+                    TensorKit.twist!(TensorKit.TensorMap(a4), dims)
+            end
+        end
+
         # The contraction twist: 2-leg matches TensorKit composition directly.
         m1 = randn((i,), (k,))
         m2 = randn((k,), (j,))
@@ -534,6 +579,16 @@ end
         @tensor ref[i, l] := ta[i, j, k] * tb[k, j, l]
         @test canonical(c1, lc1, [:i, :l]) ≈ ref
         @test canonical(c1, lc1, [:i, :l]) ≈ canonical(c2, lc2, [:i, :l])
+
+        # With the right factor the larger, the twist goes on the left factor's domain instead.
+        l′ = gradedrange([fP0 => 2, fP1 => 2])
+        b′ = randn((k,), (j, l′))
+        tb′ = TensorKit.TensorMap(b′)
+        c1′, lc1′ = contract(a, (:i, :j, :k), b′, (:k, :j, :l))
+        c2′, lc2′ = contract(b′, (:k, :j, :l), a, (:i, :j, :k))
+        @tensor ref′[i, l] := ta[i, j, k] * tb′[k, j, l]
+        @test canonical(c1′, lc1′, [:i, :l]) ≈ ref′
+        @test canonical(c1′, lc1′, [:i, :l]) ≈ canonical(c2′, lc2′, [:i, :l])
     end
 end
 
@@ -845,7 +900,7 @@ end
     @test !Base.mightalias(matricize(a), b)
     @test !Base.mightalias(a, b)
     @test !Base.mightalias(copy(matricize(a)), a)
-    d = fusedgradeddiagonal([SectorRange(U1(0)) => randn(2)])
+    d = fusedgradeddiagonal([U1(0) => randn(2)])
     @test Base.mightalias(d, MAK.diagview(d))
 end
 
@@ -861,8 +916,8 @@ end
     for _ in 1:3
         c, = contract(a, (1, -1), b, (-1, 2))
         mc = matricize(c)
-        @test issetequal(collect(keys(sectordata(mc))), SectorRange.([U1(0), U1(1)]))
-        @test iszero(sectordata(mc)[SectorRange(U1(1))])
+        @test issetequal(collect(keys(sectordata(mc))), [U1(0), U1(1)])
+        @test iszero(sectordata(mc)[U1(1)])
         @test Array(c) ≈ Array(a) * Array(b)
     end
 end
@@ -924,9 +979,9 @@ end
     @test all(sd[c] == ref[c] for c in keys(ref))
     @test collect(pairs(sd)) == collect(pairs(ref))
     @test collect(sd) == collect(ref)
-    @test !haskey(sd, SectorRange(U1(2)))   # codomain-only sector is not coupled
-    @test !haskey(sd, SectorRange(U1(3)))   # domain-only sector is not coupled
-    @test isnothing(get(sd, SectorRange(U1(9)), nothing))
+    @test !haskey(sd, U1(2))   # codomain-only sector is not coupled
+    @test !haskey(sd, U1(3))   # domain-only sector is not coupled
+    @test isnothing(get(sd, U1(9), nothing))
 
     # Adjoint: same coupled sectors, each block the parent's adjoint.
     sda = sectordata(m')
@@ -937,7 +992,7 @@ end
     # Vector: one block per axis sector, offsets the prefix sums of the data lengths.
     v = fusedgradedvector([U1(0) => randn(2), U1(1) => randn(3)])
     vref = dictionary(
-        [SectorRange(U1(0)) => v.buffer[1:2], SectorRange(U1(1)) => v.buffer[3:5]]
+        [U1(0) => v.buffer[1:2], U1(1) => v.buffer[3:5]]
     )
     sdv = sectordata(v)
     @test collect(keys(sdv)) == collect(keys(vref))
