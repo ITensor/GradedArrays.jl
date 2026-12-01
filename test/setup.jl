@@ -4,7 +4,8 @@ using Adapt: adapt
 # "cuda" adds `CuArray`, so `test_args = ["cuda"]` alone runs those tests on the GPU only.
 const devices = let names = filter(!startswith("--"), ARGS)
     unknown = setdiff(names, ["cpu", "cuda"])
-    isempty(unknown) || error("unknown test devices $unknown; expected \"cpu\" or \"cuda\"")
+    isempty(unknown) ||
+        error("unknown test devices $unknown; expected \"cpu\" or \"cuda\"")
     isempty(names) && push!(names, "cpu")
     names
 end
