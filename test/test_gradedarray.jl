@@ -1,4 +1,3 @@
-using Adapt: adapt
 using BlockArrays: Block, blocklengths, blocks
 using Dictionaries: dictionary
 using GradedArrays: GradedArrays, FusedGradedDiagonal, FusedGradedMatrix, FusedGradedOneTo,

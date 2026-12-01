@@ -1,3 +1,5 @@
+using Adapt: adapt
+
 # Array types the device tests loop over. "cpu" (the default) gives `Array` and `JLArray`;
 # "cuda" adds `CuArray`, so `test_args = ["cuda"]` alone runs those tests on the GPU only.
 const devices = let names = filter(!startswith("--"), ARGS)
