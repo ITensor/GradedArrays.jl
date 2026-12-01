@@ -39,11 +39,20 @@ axes_codomain(a::AdjointFusedGradedArray) = axes_domain(parent(a))
 axes_domain(a::AdjointFusedGradedArray) = axes_codomain(parent(a))
 
 Base.dataids(a::AdjointFusedGradedArray) = Base.dataids(parent(a))
+function Adapt.adapt_structure(to, a::AdjointFusedGradedArray)
+    return AdjointFusedGradedArray(adapt(to, parent(a)))
+end
 
-# Allocate through the parent so the result keeps its structure, for example a diagonal's adjoint
-# stays diagonal.
+# Allocate through the parent over the adjoint's own (swapped) axes. A diagonal parent has its own
+# method in `fusedgradeddiagonal.jl`, since explicit axes would densify it.
 function Base.similar(a::AdjointFusedGradedArray, ::Type{T}) where {T}
     return similar(parent(a), T, axis_codomain(a), axis_domain(a))
+end
+function Base.similar(
+        a::AdjointFusedGradedMatrix, ::Type{T},
+        codomain::FusedGradedOneTo{S}, domain::FusedGradedOneTo{S}
+    ) where {T, S}
+    return similar(parent(a), T, codomain, domain)
 end
 
 # ---- show ----
