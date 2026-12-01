@@ -23,8 +23,8 @@ struct GradedOneTo{S <: Sector, I <: TKS.Sector} <: AbstractGradedOneTo{S}
         return new{S, I}(data, isdual)
     end
 end
-function GradedOneTo(
-        sectors::Vector{S}, datalengths::Vector{Int}, isdual::Bool
+function TensorAlgebra.check_input(
+        ::Type{GradedOneTo}, sectors::Vector{S}, datalengths::Vector{Int}
     ) where {S <: Sector}
     length(sectors) == length(datalengths) ||
         throw(ArgumentError("sectors and datalengths must have the same length"))
@@ -36,6 +36,13 @@ function GradedOneTo(
             type, got $(S) from $(sectors)"
         )
     )
+    return nothing
+end
+
+function GradedOneTo(
+        sectors::Vector{S}, datalengths::Vector{Int}, isdual::Bool
+    ) where {S <: Sector}
+    check_input(GradedOneTo, sectors, datalengths)
     fused = sortmergesectors(sectors, datalengths, isdual)
     return unchecked_gradedoneto(GradedOneToData(sectors, datalengths, fused.data), isdual)
 end

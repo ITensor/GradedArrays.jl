@@ -22,9 +22,10 @@ struct FusedGradedOneTo{S <: Sector, I <: TKS.Sector} <: AbstractGradedOneTo{S}
         return new{gradedarrays_sectortype(I), I}(data, isdual)
     end
 end
-function FusedGradedOneTo(
-        tensorkit_sectors::Vector{I}, datalengths::Vector{Int}, isdual::Bool
-    ) where {I <: TKS.Sector}
+function TensorAlgebra.check_input(
+        ::Type{FusedGradedOneTo}, tensorkit_sectors::Vector{<:TKS.Sector},
+        datalengths::Vector{Int}
+    )
     length(tensorkit_sectors) == length(datalengths) ||
         throw(ArgumentError("sectors and datalengths must have the same length"))
     issortedunique(tensorkit_sectors) || throw(
@@ -32,6 +33,13 @@ function FusedGradedOneTo(
             "FusedGradedOneTo sectors must be sorted and unique: $(tensorkit_sectors)"
         )
     )
+    return nothing
+end
+
+function FusedGradedOneTo(
+        tensorkit_sectors::Vector{I}, datalengths::Vector{Int}, isdual::Bool
+    ) where {I <: TKS.Sector}
+    check_input(FusedGradedOneTo, tensorkit_sectors, datalengths)
     return unchecked_fusedgradedoneto(
         FusedGradedOneToData(tensorkit_sectors, datalengths), isdual
     )
