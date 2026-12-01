@@ -20,6 +20,7 @@ end
 
 # imports
 # -------
+using Adapt: Adapt, adapt
 using BlockArrays: BlockArrays, AbstractBlockVector, AbstractBlockedUnitRange, Block,
     BlockIndexRange, BlockVector, BlockedArray, BlockedOneTo, block, blockedrange,
     blocklasts, blocklength, blocklengths, blocks, eachblockaxes1

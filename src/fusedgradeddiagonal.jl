@@ -55,6 +55,7 @@ axes_domain(d::FusedGradedDiagonal) = (axis(MAK.diagview(d)),)
 
 Base.dataids(d::FusedGradedDiagonal) = Base.dataids(MAK.diagview(d))
 Base.parent(d::FusedGradedDiagonal) = MAK.diagview(d)
+Adapt.adapt_structure(to, d::FusedGradedDiagonal) = FusedGradedDiagonal(adapt(to, d.diag))
 
 function Base.similar(d::FusedGradedDiagonal, ::Type{T}) where {T}
     return FusedGradedDiagonal(similar(MAK.diagview(d), T))
@@ -85,17 +86,22 @@ function TensorAlgebra.matricizeopview(
     )
     return d
 end
-# Only its own square axes can be served, which is what its adjoint asks for.
+
+# With explicit axes the result is a dense `FusedGradedMatrix`, as `similar(::Diagonal, T, dims)`
+# returns a dense array.
 function Base.similar(
         d::FusedGradedDiagonal, ::Type{T},
         codomain::FusedGradedOneTo{S}, domain::FusedGradedOneTo{S}
     ) where {T, S}
-    (codomain == axis_codomain(d) && domain == axis_domain(d)) || throw(
-        ArgumentError(
-            "a `FusedGradedDiagonal` allocates only over its own square codomain/domain axes"
-        )
-    )
-    return similar(d, T)
+    datalayout = sectordatalayout(codomain, domain)
+    data = similar(d.diag.buffer, T, bufferlength(datalayout))
+    return FusedGradedMatrix(data, codomain, domain, datalayout)
+end
+# The adjoint of a diagonal is a diagonal over the same axes.
+function Base.similar(
+        a::AdjointFusedGradedMatrix{<:Any, <:Any, <:FusedGradedDiagonal}, ::Type{T}
+    ) where {T}
+    return similar(parent(a), T)
 end
 
 function TensorAlgebra.matricizeopcopy(
@@ -115,7 +121,7 @@ function allocate_output(
         ::typeof(*), A::FusedGradedDiagonal, B::FusedGradedDiagonal
     )
     Tout = Base.promote_op(*, eltype(A), eltype(B))
-    return FusedGradedDiagonal{Tout}(undef, axis_codomain(A))
+    return similar(A, Tout)
 end
 
 # ---- broadcasting ----

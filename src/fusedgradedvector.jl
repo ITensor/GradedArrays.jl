@@ -163,6 +163,10 @@ axes_domain(v::FusedGradedVector) = ()
 Base.dataids(v::FusedGradedVector) = Base.dataids(v.buffer)
 Base.parent(v::FusedGradedVector) = v.buffer
 
+function Adapt.adapt_structure(to, v::FusedGradedVector)
+    return FusedGradedVector(adapt(to, v.buffer), v.axis, v.datalayout)
+end
+
 # Reduce each block on its own device, then combine the results. `init` is passed only to the
 # outer fold, since applying it per block would be wrong for `sum(v; init = 10)`.
 function Base.mapreduce(f, op, v::FusedGradedVector; kwargs...)
@@ -207,20 +211,14 @@ function Base.similar(v::FusedGradedVector, ::Type{T}) where {T}
     return FusedGradedVector(similar(v.buffer, T), axis(v), v.datalayout)
 end
 function Base.similar(v::FusedGradedVector, axis::FusedGradedOneTo{S}) where {S}
-    return FusedGradedVector{eltype(v)}(undef, axis)
+    return similar(v, eltype(v), axis)
 end
 function Base.similar(
         v::FusedGradedVector,
         ::Type{T},
         axis::FusedGradedOneTo{S}
     ) where {T, S}
-    if T <: Number
-        return FusedGradedVector{T}(undef, axis)
-    elseif T <: AbstractVector
-        return FusedGradedVector{eltype(T)}(undef, axis)
-    else
-        throw(ArgumentError("invalid type $T"))
-    end
+    return FusedGradedVector(similar(v.buffer, T, sum(datalengths(axis); init = 0)), axis)
 end
 
 # The generic fallback would allocate a `GradedArray` through `similar_map`.
