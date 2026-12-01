@@ -35,36 +35,36 @@ end
 
 # ========================  UniqueSectorDelta matricize  ========================
 
-# `op` applies to the axes, making them dual for `conj`.
-function TensorAlgebra.matricizeopcopy(
-        op, a::UniqueSectorDelta, perm_codomain, perm_domain
+function TensorAlgebra.matricizeconjcopy(
+        isconj::Bool, a::UniqueSectorDelta, perm_codomain, perm_domain
     )
-    ax_codomain = map(i -> op(axes(a, i)), perm_codomain)
+    ax_codomain = map(i -> isconj ? conj(axes(a, i)) : axes(a, i), perm_codomain)
     ax_codomain =
         isempty(ax_codomain) ? trivial(sectortype(a)) : tensor_product(ax_codomain...)
     # A one-leg group fuses to its own `flip_dual`, which still carries an arrow.
-    return SectorIdentity{Base.promote_op(op, eltype(a))}(sector(ax_codomain))
+    return SectorIdentity{eltype(a)}(sector(ax_codomain))
 end
 
 # ========================  UniqueSectorArray matricize  ========================
 
-function TensorAlgebra.is_output_view(
-        ::typeof(TensorAlgebra.matricizeop), op, ::UniqueSectorArray, perm_codomain, perm_domain
+function TensorAlgebra.isoutputview(
+        ::typeof(TensorAlgebra.matricizeconj), isconj::Bool, ::UniqueSectorArray,
+        perm_codomain, perm_domain
     )
-    return op === identity && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain)
+    return !isconj && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain)
 end
-function TensorAlgebra.matricizeopview(
-        op, a::UniqueSectorArray, perm_codomain, perm_domain
+function TensorAlgebra.matricizeconjview(
+        isconj::Bool, a::UniqueSectorArray, perm_codomain, perm_domain
     )
     ndims_codomain = Val(length(perm_codomain))
     asectors_reshaped = matricize(structure(a), ndims_codomain)
     adata_reshaped = matricize(data(a), ndims_codomain)
     return sector_kron(asectors_reshaped, adata_reshaped)
 end
-function TensorAlgebra.matricizeopcopy(
-        op, a::UniqueSectorArray, perm_codomain, perm_domain
+function TensorAlgebra.matricizeconjcopy(
+        isconj::Bool, a::UniqueSectorArray, perm_codomain, perm_domain
     )
-    a_perm = TensorAlgebra.permutedimsop(op, a, perm_codomain, perm_domain)
+    a_perm = TensorAlgebra.permutedimsconj(isconj, a, perm_codomain, perm_domain)
     return matricize(a_perm, Val(length(perm_codomain)))
 end
 

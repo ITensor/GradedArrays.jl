@@ -5,10 +5,15 @@
 using LinearAlgebra: Diagonal
 using MatrixAlgebraKit: MatrixAlgebraKit as MAK
 
-# A block-diagonal matrix whose blocks are themselves diagonal, wrapping a `FusedGradedVector` of
-# the diagonal entries. For example, `svd_compact` returns its singular values as one. `I` is the
-# TensorKitSectors sector type corresponding to the `Sector`, used to aid conversion to and from
-# TensorKit. Subject to change.
+# `I` is the TensorKitSectors sector type corresponding to the `Sector`, used to aid conversion to
+# and from TensorKit. Subject to change.
+"""
+    FusedGradedDiagonal(v::FusedGradedVector)
+
+A block-diagonal matrix whose blocks are themselves diagonal, with the entries of `v` on its
+diagonal. Its codomain and domain are both the axis of `v`. For example, `svd_compact` of a
+graded array returns its singular values as a `FusedGradedDiagonal`.
+"""
 struct FusedGradedDiagonal{T, S <: Sector, V <: DenseVector{T}, I <: TKS.Sector} <:
     AbstractFusedGradedMatrix{T, S}
     diag::FusedGradedVector{T, S, V, I}
@@ -80,8 +85,8 @@ end
 # ---- matricize ----
 
 # A diagonal is already its own `{1,1}` matricization.
-function TensorAlgebra.matricizeopview(
-        op, d::FusedGradedDiagonal, perm_codomain, perm_domain
+function TensorAlgebra.matricizeconjview(
+        isconj::Bool, d::FusedGradedDiagonal, perm_codomain, perm_domain
     )
     return d
 end
@@ -98,17 +103,17 @@ function Base.similar(
     return similar(d, T)
 end
 
-function TensorAlgebra.matricizeopcopy(
-        op, d::FusedGradedDiagonal, perm_codomain, perm_domain
+function TensorAlgebra.matricizeconjcopy(
+        isconj::Bool, d::FusedGradedDiagonal, perm_codomain, perm_domain
     )
     length(perm_codomain) == 1 || throw(
         ArgumentError(
             "a matrix-level fused array matricizes only with a single codomain leg"
         )
     )
-    op === identity && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain) &&
+    !isconj && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain) &&
         return FusedGradedDiagonal(copy(MAK.diagview(d)))
-    return TensorAlgebra.permutedimsop(op, d, perm_codomain, perm_domain)
+    return TensorAlgebra.permutedimsconj(isconj, d, perm_codomain, perm_domain)
 end
 
 function allocate_output(

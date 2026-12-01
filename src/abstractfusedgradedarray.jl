@@ -4,7 +4,7 @@ const AbstractFusedGradedMatrix{T, S} = AbstractFusedGradedArray{T, S, 2}
 const AbstractFusedGradedVector{T, S} = AbstractFusedGradedArray{T, S, 1}
 
 TensorAlgebra.ndims_codomain(::AbstractFusedGradedArray) = 1
-TensorAlgebra.has_bipartition(::AbstractFusedGradedArray) = true
+TensorAlgebra.hasbipartition(::AbstractFusedGradedArray) = true
 
 TensorAlgebra.matricize(m::AbstractFusedGradedMatrix) = m
 
@@ -468,16 +468,16 @@ end
 
 # Only an identity copy or an adjoint keeps the first axis non-dual, which fused storage requires.
 function TensorAlgebra.check_input(
-        ::typeof(TA.permutedimsop), op,
+        ::typeof(TA.bipermutedimsconj), isconj::Bool,
         ::AbstractFusedGradedMatrix, perm_codomain, perm_domain
     )
-    iscopy = op === identity && perm_codomain == (1,) && perm_domain == (2,)
-    isadjoint = op === conj && perm_codomain == (2,) && perm_domain == (1,)
+    iscopy = !isconj && perm_codomain == (1,) && perm_domain == (2,)
+    isadjoint = isconj && perm_codomain == (2,) && perm_domain == (1,)
     (iscopy || isadjoint) || throw(
         ArgumentError(
-            "a fused graded matrix permute-add allows only an identity copy (`op = identity`, " *
-                "`perm_codomain = (1,)`, `perm_domain = (2,)`) or an adjoint (`op = conj`, " *
-                "`perm_codomain = (2,)`, `perm_domain = (1,)`); got `op = $op`, " *
+            "a fused graded matrix permute-add allows only an identity copy (`isconj = false`, " *
+                "`perm_codomain = (1,)`, `perm_domain = (2,)`) or an adjoint (`isconj = true`, " *
+                "`perm_codomain = (2,)`, `perm_domain = (1,)`); got `isconj = $isconj`, " *
                 "`perm_codomain = $perm_codomain`, `perm_domain = $perm_domain`"
         )
     )
@@ -485,36 +485,27 @@ function TensorAlgebra.check_input(
 end
 
 function TensorAlgebra.allocate_output(
-        ::typeof(TA.permutedimsop), op, src::AbstractFusedGradedMatrix, perm_codomain,
-        perm_domain
+        ::typeof(TA.bipermutedimsconj), isconj::Bool, src::AbstractFusedGradedMatrix,
+        perm_codomain, perm_domain
     )
-    check_input(TA.permutedimsop, op, src, perm_codomain, perm_domain)
+    check_input(TA.bipermutedimsconj, isconj, src, perm_codomain, perm_domain)
     perm_codomain == (1,) && return similar(src)
     return similar(src')
 end
 
 # Only the identity copy is valid: `conj` would dualize the axis.
 function TensorAlgebra.check_input(
-        ::typeof(TA.permutedimsop), op,
+        ::typeof(TA.bipermutedimsconj), isconj::Bool,
         ::AbstractFusedGradedVector, perm_codomain, perm_domain
     )
-    (op === identity && perm_codomain == (1,) && perm_domain == ()) || throw(
+    (!isconj && perm_codomain == (1,) && perm_domain == ()) || throw(
         ArgumentError(
-            "a fused graded vector permute-add allows only the identity copy (`op = identity`, " *
-                "`perm_codomain = (1,)`, `perm_domain = ()`); got `op = $op`, " *
+            "a fused graded vector permute-add allows only the identity copy (`isconj = false`, " *
+                "`perm_codomain = (1,)`, `perm_domain = ()`); got `isconj = $isconj`, " *
                 "`perm_codomain = $perm_codomain`, `perm_domain = $perm_domain`"
         )
     )
     return nothing
-end
-
-# Through `permutedimsop`, so the permute allocates with `allocate_output` and validates with
-# `check_input` rather than going through `similar_map`.
-function TensorAlgebra.permutedims(a::AbstractFusedGradedArray, perm)
-    return TA.permutedimsop(identity, a, perm, ())
-end
-function TensorAlgebra.permutedims(a::AbstractFusedGradedArray, perm_codomain, perm_domain)
-    return TA.permutedimsop(identity, a, perm_codomain, perm_domain)
 end
 
 Base.permutedims(a::AbstractFusedGradedArray, perm) = TensorAlgebra.permutedims(a, perm)
