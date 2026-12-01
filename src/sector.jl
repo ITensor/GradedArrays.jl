@@ -15,7 +15,8 @@ so `length` is the sector's dimension.
     Sector(nt::NamedTuple)
     Sector(; kws...)
 
-Two or more sectors give the product over them, positional or named.
+Two or more sectors give the product over them, positional or named. `Sector()` with no
+arguments is [`Trivial()`](@ref Trivial), while `Sector((;))` is the empty named product.
 """
 abstract type Sector <: AbstractOrientedSector end
 
