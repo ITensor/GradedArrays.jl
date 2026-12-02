@@ -399,8 +399,7 @@ end
             TensorKit.permute(TensorKit.TensorMap(dense), ((1, 2), ()))
     end
 
-    # Without densifying first, TensorKit's GPU extension throws a MethodError from
-    # `add_transform_kernel!` for a GPU-array buffer.
+    # Transposing the diagonal `S` of an SVD keeps the device buffer and matches TensorKit's permute.
     @testset "transpose of a FusedGradedDiagonal ($G, arraytype=$arrayt)" for (G, g) in (
                 ("U1", gradedrange([U1(0) => 2, U1(1) => 3])),
                 ("fZ2", gradedrange([fZ2(false) => 2, fZ2(true) => 3])),
