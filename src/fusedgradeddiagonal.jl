@@ -145,8 +145,5 @@ BC.BroadcastStyle(::Type{<:FusedGradedDiagonal}) = FusedGradedDiagonalStyle()
 BC.BroadcastStyle(style::FusedGradedStyle{2}, ::FusedGradedDiagonalStyle) = style
 
 function Base.similar(bc::BC.Broadcasted{<:FusedGradedDiagonalStyle}, elt::Type)
-    # TODO: generalize to non-CPU storage (e.g. GPU arrays). The style should carry a data/storage style
-    # (as Base's `ArrayStyle` carries the array type) so `similar` allocates backing storage of the right
-    # type rather than always defaulting to a dense CPU array.
-    return FusedGradedDiagonal{elt}(undef, first(axes(bc)))
+    return similar(broadcast_array(flattenlinear(bc)), elt)
 end

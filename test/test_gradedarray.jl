@@ -5,7 +5,7 @@ using GradedArrays: GradedArrays, FusedGradedDiagonal, FusedGradedMatrix, FusedG
     fSU2, fZ2, fusedgradeddiagonal, fusedgradedmatrix, fusedgradedvector, gradedrange,
     isblockdiag, isdual, issquare, ndims_codomain, ndims_domain, sectordata, structure,
     tensor_product, to_tensormap, with_block_indexing, with_scalar_indexing
-using LinearAlgebra: Diagonal, diag, dot, lmul!, norm, rmul!
+using LinearAlgebra: Diagonal, diag, dot, lmul!, norm, normalize, rmul!
 using MatrixAlgebraKit: MatrixAlgebraKit as MAK
 using Random: randn!
 using TensorAlgebra: TensorAlgebra, bipermutedims, contract, contractalign, eig_full,
@@ -452,6 +452,33 @@ end
         end
     end
 
+    @testset "broadcast results keep the buffer type of an operand (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
+        dev = adapt(arrayt)
+        g = gradedrange([U1(0) => 2, U1(1) => 3])
+        h = gradedrange([U1(0) => 1, U1(1) => 2, U1(2) => 1])
+        b = matricize(randn((g,), (h,)))
+        v = FusedGradedVector(randn(5), axes(b, 1))
+
+        for f in (x -> x .* 2, x -> x .+ x, x -> 2 .* x .+ x)
+            r = f(dev(v))
+            @test r isa FusedGradedVector
+            @test r.buffer isa arrayt
+            @test adapt(Array, r) ≈ f(v)
+        end
+        for f in (normalize, x -> 1im .* x)
+            r = f(dev(b))
+            @test r.buffer isa arrayt
+            @test adapt(Array, r) ≈ f(b)
+        end
+
+        bI = first(GradedArrays.eachblockstoredindex(b))
+        r = view(dev(b), bI) .* 2
+        @test data(r) isa arrayt
+        @test adapt(Array, data(r)) ≈ data(view(b, bI)) .* 2
+    end
+
     @testset "fused matrix permute stays fused and rejects unrepresentable permutations" begin
         i = gradedrange([SU2(0) => 1, SU2(1 // 2) => 1])
         j = gradedrange([SU2(0) => 1, SU2(1 // 2) => 1])
@@ -565,24 +592,32 @@ end
         @test diag(out) ≈ 2 .* diag(S)
     end
 
-    @testset "mixed dense/diagonal broadcasting and conj" begin
-        S = fusedgradeddiagonal([SU2(0) => randn(2), SU2(1 // 2) => randn(1)])
-        M = matricize(randn((axes(S, 1),), (axes(S, 2),)))
+    @testset "mixed dense/diagonal broadcasting and conj (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
+        dev = adapt(arrayt)
+        S = dev(fusedgradeddiagonal([SU2(0) => randn(2), SU2(1 // 2) => randn(1)]))
+        M = dev(matricize(randn((axes(S, 1),), (axes(S, 2),))))
         @test axes(M) == axes(S)
 
         # All-diagonal linear broadcasts stay diagonal (diagonal destination through the
         # generic block loop).
         @test 2 .* S isa FusedGradedDiagonal
+        @test (2 .* S).diag.buffer isa arrayt
         @test Array(2 .* S) ≈ 2 .* Array(S)
         @test S .+ S isa FusedGradedDiagonal
+        @test (S .+ S).diag.buffer isa arrayt
         @test Array(S .+ S) ≈ Array(S) .+ Array(S)
 
         # Mixing a diagonal with a dense fused matrix promotes to dense.
         @test M .+ S isa FusedGradedMatrix
+        @test (M .+ S).buffer isa arrayt
         @test Array(M .+ S) ≈ Array(M) .+ Array(S)
         @test S .+ M isa FusedGradedMatrix
+        @test (S .+ M).buffer isa arrayt
         @test Array(S .+ M) ≈ Array(S) .+ Array(M)
         @test 2 .* S .+ M isa FusedGradedMatrix
+        @test (2 .* S .+ M).buffer isa arrayt
         @test Array(2 .* S .+ M) ≈ 2 .* Array(S) .+ Array(M)
 
         # `conj` dualizes the first axis, which fused storage forbids, so it errors for both
