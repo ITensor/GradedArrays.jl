@@ -531,6 +531,39 @@ end
         @test adapt(Array, data(r)) ≈ data(view(b, bI)) .* 2
     end
 
+    @testset "helpers allocate from their data (arraytype=$arrayt)" for arrayt in arraytypes
+        dev = adapt(arrayt)
+        g = gradedrange([U1(0) => 2, U1(1) => 3])
+        h = gradedrange([U1(0) => 1, U1(1) => 2, U1(2) => 1])
+        msq = matricize(randn((g,), (g,)))
+        v = FusedGradedVector(randn(5), g)
+
+        d = diag(dev(msq))
+        @test d.buffer isa arrayt
+        @test adapt(Array, d) ≈ diag(msq)
+        r = map(abs, dev(v))
+        @test r.buffer isa arrayt
+        @test adapt(Array, r) ≈ map(abs, v)
+
+        m = fusedgradedmatrix(map(dev, sectordata(msq)))
+        @test m.buffer isa arrayt
+        @test adapt(Array, m) ≈ msq
+        w = fusedgradedvector(map(dev, sectordata(v)))
+        @test w.buffer isa arrayt
+        @test adapt(Array, w) ≈ v
+
+        a = randn((g, h), (g,))
+        with_block_indexing() do
+            for bI in GradedArrays.eachblockstoredindex(a)
+                for f in (x -> x .* 2, x -> permutedims(x, (3, 1, 2)))
+                    r = f(view(dev(a), bI))
+                    @test parent(data(r)) isa arrayt
+                    @test adapt(Array, Array(data(r))) ≈ Array(data(f(view(a, bI))))
+                end
+            end
+        end
+    end
+
     @testset "fused matrix permute stays fused and rejects unrepresentable permutations" begin
         i = gradedrange([SU2(0) => 1, SU2(1 // 2) => 1])
         j = gradedrange([SU2(0) => 1, SU2(1 // 2) => 1])
