@@ -638,10 +638,11 @@ function TensorAlgebra.contractpermalign(
 end
 
 # ========================  graded contraction  ========================
-# For fermionic sectors, the contracted legs of one factor are twisted before matricizing, so the
+# Chooses among four storage layouts of the matricized product, the contracted legs in either
+# operand's storage order, times `a1 * a2` or `a2 * a1`, by which operands it can use in place. For
+# fermionic sectors, the contracted legs of the right factor are twisted before matricizing, so the
 # result does not depend on the contraction order. All three arrays are typed `GradedArray` so this
 # method cannot be ambiguous with one that narrows a different argument.
-
 function TensorAlgebra.contractpermopadd!(
         ::TensorAlgebra.MatricizeContract,
         a_dest::GradedArray, biperm_dest_codomain, biperm_dest_domain,
@@ -653,47 +654,133 @@ function TensorAlgebra.contractpermopadd!(
     invperm_codomain, invperm_domain =
         TensorAlgebra.bipartition(invperm(biperm_dest), Val(length(biperm1_codomain)))
     check_input(
-        TensorAlgebra.contract!,
+        TensorAlgebra.contractpermopadd!,
         a_dest, invperm_codomain, invperm_domain,
-        a1, biperm1_codomain, biperm1_domain,
-        a2, biperm2_codomain, biperm2_domain
+        op1, a1, biperm1_codomain, biperm1_domain,
+        op2, a2, biperm2_codomain, biperm2_domain
+    )
+    (; swap, contracted1, contracted2) = matricized_contract_layout(
+        a_dest, invperm_codomain, invperm_domain,
+        op1, a1, biperm1_codomain, biperm1_domain,
+        op2, a2, biperm2_codomain, biperm2_domain
+    )
+    if swap
+        contractpermopadd_layout!(
+            a_dest, invperm_domain, invperm_codomain,
+            op2, a2, biperm2_domain, contracted2,
+            op1, a1, contracted1, biperm1_codomain,
+            α, β
+        )
+    else
+        contractpermopadd_layout!(
+            a_dest, invperm_codomain, invperm_domain,
+            op1, a1, biperm1_codomain, contracted1,
+            op2, a2, contracted2, biperm2_domain,
+            α, β
+        )
+    end
+    return a_dest
+end
+
+# The layout of a matricized contraction that copies the fewest elements. With `swap` the
+# product is `a2 * a1` instead of `a1 * a2`, and `contracted1` and `contracted2` are the
+# contracted legs of `a1` and `a2`, both in `a1`'s or both in `a2`'s storage order.
+@inline function matricized_contract_layout(
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        op1, a1, open1, contracted1,
+        op2, a2, contracted2, open2
+    )
+    p_vec = sortperm(collect(contracted2))
+    p = ntuple(i -> p_vec[i], Val(length(contracted2)))
+    contracted1_alt = map(i -> contracted1[i], p)
+    contracted2_alt = map(i -> contracted2[i], p)
+    # `a1 * a2` with the contracted legs in `a1`'s and then in `a2`'s order, followed by `a2 * a1`
+    # likewise.
+    splits1 = (
+        (open1, contracted1), (open1, contracted1_alt),
+        (contracted1, open1), (contracted1_alt, open1),
+    )
+    splits2 = (
+        (contracted2, open2), (contracted2_alt, open2),
+        (open2, contracted2), (open2, contracted2_alt),
+    )
+    split_dest = (perm_dest_codomain, perm_dest_domain)
+    split_dest_swapped = (perm_dest_domain, perm_dest_codomain)
+    splits_dest = (split_dest, split_dest, split_dest_swapped, split_dest_swapped)
+    costs = map(splits1, splits2, splits_dest) do split1, split2, split_dest
+        return cost(TensorAlgebra.matricizeop, op1, a1, split1...) +
+            cost(TensorAlgebra.matricizeop, op2, a2, split2...) +
+            cost(TensorAlgebra.unmatricizeadd!, a_dest, split_dest...)
+    end
+    i = argmin(costs)
+    return (;
+        swap = i > 2,
+        contracted1 = isodd(i) ? contracted1 : contracted1_alt,
+        contracted2 = isodd(i) ? contracted2 : contracted2_alt,
+    )
+end
+
+# The number of elements copied to matricize `a`, or to write the destination, through one split.
+@noinline function cost(
+        ::typeof(TensorAlgebra.matricizeop), op, a, perm_codomain, perm_domain
+    )
+    TensorAlgebra.is_output_view(
+        TensorAlgebra.matricizeop, op, a, perm_codomain, perm_domain
+    ) && return 0
+    return length(a)
+end
+@noinline function cost(
+        ::typeof(TensorAlgebra.unmatricizeadd!), a_dest, perm_codomain, perm_domain
+    )
+    TensorAlgebra.is_output_view(
+        TensorAlgebra.matricizeop, identity, a_dest, perm_codomain, perm_domain
+    ) && return 0
+    return length(a_dest)
+end
+
+# One storage layout of the graded contraction, with `a1` and `a2` the left and right factor.
+function contractpermopadd_layout!(
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        α, β
     )
     # The twist goes on the factor TensorKit's `blas_contract!` would pick: the one that has to be
     # copied anyway if only one does, otherwise the smaller, so it never forces an extra copy.
     twist1 = twist2 = false
-    if needs_contraction_twist(a2, biperm2_codomain)
+    if needs_contraction_twist(op2, a2, perm2_codomain)
         copy1 =
             !TensorAlgebra.is_output_view(
-            TensorAlgebra.matricizeop, op1, a1, biperm1_codomain, biperm1_domain
+            TensorAlgebra.matricizeop, op1, a1, perm1_codomain, perm1_domain
         )
         copy2 =
             !TensorAlgebra.is_output_view(
-            TensorAlgebra.matricizeop, op2, a2, biperm2_codomain, biperm2_domain
+            TensorAlgebra.matricizeop, op2, a2, perm2_codomain, perm2_domain
         )
         twist1 = copy1 ⊻ copy2 ? copy1 : length(a1) < length(a2)
         twist2 = !twist1
     end
     a1_mat = if twist1
-        twisted_matricizeop(op1, a1, biperm1_codomain, biperm1_domain, :domain)
+        twisted_matricizeop(op1, a1, perm1_codomain, perm1_domain, :domain)
     else
-        TensorAlgebra.matricizeop(op1, a1, biperm1_codomain, biperm1_domain)
+        TensorAlgebra.matricizeop(op1, a1, perm1_codomain, perm1_domain)
     end
     a2_mat = if twist2
-        twisted_matricizeop(op2, a2, biperm2_codomain, biperm2_domain, :codomain)
+        twisted_matricizeop(op2, a2, perm2_codomain, perm2_domain, :codomain)
     else
-        TensorAlgebra.matricizeop(op2, a2, biperm2_codomain, biperm2_domain)
+        TensorAlgebra.matricizeop(op2, a2, perm2_codomain, perm2_domain)
     end
     if TensorAlgebra.is_output_view(
-            TensorAlgebra.matricizeop, identity, a_dest, invperm_codomain, invperm_domain
+            TensorAlgebra.matricizeop, identity, a_dest, perm_dest_codomain, perm_dest_domain
         )
         a_dest_mat = TensorAlgebra.matricizeopview(
-            identity, a_dest, invperm_codomain, invperm_domain
+            identity, a_dest, perm_dest_codomain, perm_dest_domain
         )
         LinearAlgebra.mul!(a_dest_mat, a1_mat, a2_mat, α, β)
     else
         a_dest_mat = a1_mat * a2_mat
         TensorAlgebra.unmatricizeadd!(
-            a_dest, a_dest_mat, invperm_codomain, invperm_domain, α, β
+            a_dest, a_dest_mat, perm_dest_codomain, perm_dest_domain, α, β
         )
     end
     return a_dest
