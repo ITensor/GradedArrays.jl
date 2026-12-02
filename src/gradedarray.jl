@@ -380,18 +380,12 @@ Base.iszero(fa::GradedArray) = iszero(matricize(fa))
 
 # ============================  reductions  ============================
 # Ambiguous, since reducing over `Array(a)` and over `matricize(a)` differ for non-abelian fusion.
-@noinline function _reduction_error(op, ::GradedArray)
+function Base.mapreduce(f, op, a::GradedArray; kwargs...)
     return error(
-        "`$op` is not defined for a `GradedArray`: reduce explicitly over `Array(a)` for the " *
-            "dense array, or over `matricize(a)` for the fused matrix (these differ for non-abelian " *
-            "fusion)."
+        "Elementwise reductions are not defined for a `GradedArray`: reduce explicitly over " *
+            "`Array(a)` for the dense array, or over `matricize(a)` for the fused matrix (these " *
+            "differ for non-abelian fusion)."
     )
-end
-for op in (:sum, :maximum, :minimum, :extrema)
-    @eval begin
-        Base.$op(a::GradedArray; kwargs...) = _reduction_error($op, a)
-        Base.$op(f, a::GradedArray; kwargs...) = _reduction_error($op, a)
-    end
 end
 
 # Not through `similar` with flat axes, which would lose the codomain/domain split.
