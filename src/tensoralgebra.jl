@@ -173,7 +173,7 @@ function TensorAlgebra.bipermutedimsopadd!(
         perm_codomain, perm_domain,
         α::Number, β::Number
     )
-    check_input(bipermutedimsopadd!, y, op, x, perm_codomain, perm_domain, α, β)
+    check_input(bipermutedimsopadd!, y, op, x, perm_codomain, perm_domain)
     perm = (perm_codomain..., perm_domain...)
     sx = structure(x)
     # The fermion sign goes on the reduced data. `fermion_permutation_phase` includes the leg
@@ -214,7 +214,7 @@ function TensorAlgebra.bipermutedimsopadd!(
         perm_codomain, perm_domain,
         α::Number, β::Number
     ) where {N}
-    check_input(bipermutedimsopadd!, y, op, x, perm_codomain, perm_domain, α, β)
+    check_input(bipermutedimsopadd!, y, op, x, perm_codomain, perm_domain)
     if Base.mightalias(y, x)
         # With the identity permutation this is a scale, which keeps `a .*= 2` working. Any other
         # aliased permute-add would overwrite `y` before reading `x`.

@@ -638,9 +638,7 @@ function TensorAlgebra.contractpermalign(
 end
 
 # ========================  graded contraction  ========================
-# Chooses among four storage layouts of the matricized product, the contracted legs in either
-# operand's storage order, times `a1 * a2` or `a2 * a1`, by which operands it can use in place. For
-# fermionic sectors, the contracted legs of the right factor are twisted before matricizing, so the
+# For fermionic sectors, the contracted legs of one factor are twisted before matricizing, so the
 # result does not depend on the contraction order. All three arrays are typed `GradedArray` so this
 # method cannot be ambiguous with one that narrows a different argument.
 function TensorAlgebra.contractpermopadd!(
@@ -655,9 +653,10 @@ function TensorAlgebra.contractpermopadd!(
         TensorAlgebra.bipartition(invperm(biperm_dest), Val(length(biperm1_codomain)))
     check_input(
         TensorAlgebra.contractpermopadd!,
-        a_dest, invperm_codomain, invperm_domain,
+        a_dest, biperm_dest_codomain, biperm_dest_domain,
         op1, a1, biperm1_codomain, biperm1_domain,
-        op2, a2, biperm2_codomain, biperm2_domain
+        op2, a2, biperm2_codomain, biperm2_domain,
+        α, β
     )
     (; swap, contracted1, contracted2) = matricized_contract_layout(
         a_dest, invperm_codomain, invperm_domain,
@@ -685,13 +684,12 @@ end
 # The layout of a matricized contraction that copies the fewest elements. With `swap` the
 # product is `a2 * a1` instead of `a1 * a2`, and `contracted1` and `contracted2` are the
 # contracted legs of `a1` and `a2`, both in `a1`'s or both in `a2`'s storage order.
-@inline function matricized_contract_layout(
+function matricized_contract_layout(
         a_dest, perm_dest_codomain, perm_dest_domain,
         op1, a1, open1, contracted1,
         op2, a2, contracted2, open2
     )
-    p_vec = sortperm(collect(contracted2))
-    p = ntuple(i -> p_vec[i], Val(length(contracted2)))
+    p = TupleTools.sortperm(contracted2)
     contracted1_alt = map(i -> contracted1[i], p)
     contracted2_alt = map(i -> contracted2[i], p)
     # `a1 * a2` with the contracted legs in `a1`'s and then in `a2`'s order, followed by `a2 * a1`
@@ -721,7 +719,7 @@ end
 end
 
 # The number of elements copied to matricize `a`, or to write the destination, through one split.
-@noinline function cost(
+function cost(
         ::typeof(TensorAlgebra.matricizeop), op, a, perm_codomain, perm_domain
     )
     TensorAlgebra.is_output_view(
@@ -729,7 +727,7 @@ end
     ) && return 0
     return length(a)
 end
-@noinline function cost(
+function cost(
         ::typeof(TensorAlgebra.unmatricizeadd!), a_dest, perm_codomain, perm_domain
     )
     TensorAlgebra.is_output_view(
@@ -828,8 +826,10 @@ function TensorAlgebra.allocate_output(
         a2::GradedArray, perm2_codomain, perm2_domain
     )
     check_input(
-        TensorAlgebra.contractperm,
-        a1, perm1_codomain, perm1_domain, a2, perm2_codomain, perm2_domain
+        TensorAlgebra.contractpermalign,
+        perm_dest_codomain, perm_dest_domain,
+        a1, perm1_codomain, perm1_domain,
+        a2, perm2_codomain, perm2_domain
     )
     axes_codomain, axes_domain = TensorAlgebra.output_axes(
         TensorAlgebra.contractpermalign,
