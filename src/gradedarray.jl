@@ -42,7 +42,8 @@ GradedArray(m::AbstractFusedGradedMatrix) = GradedArray(m, axes_codomain(m), axe
 axes_codomain(fa::GradedArray) = fa.axes_codomain
 axes_domain(fa::GradedArray) = fa.axes_domain
 
-Base.axes(fa::GradedArray) = Tuple(biaxes(fa))
+# Kept out of line so it is not compiled into every caller.
+@noinline Base.axes(fa::GradedArray) = Tuple(biaxes(fa))
 # Base's fallback returns either the axis or a trailing `OneTo(1)`, a union that does not infer.
 function Base.axes(fa::GradedArray, d::Integer)
     nc = ndims_codomain(fa)
@@ -455,7 +456,12 @@ end
 
 to_tensormap(a::GradedArray) = to_tensormap(matricize(a), axes_codomain(a), axes_domain(a))
 function to_tensormap(m::FusedGradedMatrix, axes_codomain::Tuple, axes_domain::Tuple)
-    return TK.TensorMap(m.buffer, tensormapspace(sectortype(m), axes_codomain, axes_domain))
+    # The inner constructor, since inferring the outer ones' dense-array branch is slow to compile.
+    V = tensormapspace(sectortype(m), axes_codomain, axes_domain)
+    TT = TK.tensormaptype(
+        TK.spacetype(V), length(axes_codomain), length(axes_domain), typeof(m.buffer)
+    )
+    return TT(m.buffer, V)
 end
 function to_tensormap(d::FusedGradedDiagonal, axes_codomain::Tuple, axes_domain::Tuple)
     return TK.DiagonalTensorMap(
@@ -481,7 +487,9 @@ function TensorAlgebra.bipermutedimsopadd!(
         y::GradedArray, op, x::GradedArray,
         perm_codomain, perm_domain, α::Number, β::Number
     )
-    TensorAlgebra.bipermutedimsopadd!(
+    # Dispatched at run time, so TensorKit's permutation only compiles when a call actually
+    # permutes, and not for every caller that has a permuting branch.
+    Base.inferencebarrier(TensorAlgebra.bipermutedimsopadd!)(
         to_tensormap(y), op, to_tensormap(x), perm_codomain, perm_domain, α, β
     )
     return y
