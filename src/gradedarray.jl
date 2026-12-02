@@ -428,9 +428,6 @@ function BC.BroadcastStyle(::GradedStyle, ::AbstractFusedGradedStyle)
     return error("cannot broadcast a `GradedArray` together with a fused graded array")
 end
 
-# TODO: This picks the default block data type and so does not preserve non-`Array` block types
-# (e.g. GPU arrays). Carry the block data type on `GradedStyle` and use it here, as BlockSparseArrays
-# does for its broadcast style.
 function Base.similar(bc::BC.Broadcasted{<:GradedStyle}, elt::Type)
     lb = flattenlinear(bc)
     bi = biaxes(lb)

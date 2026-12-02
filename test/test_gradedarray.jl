@@ -5,7 +5,7 @@ using GradedArrays: GradedArrays, FusedGradedDiagonal, FusedGradedMatrix, FusedG
     fSU2, fZ2, fusedgradeddiagonal, fusedgradedmatrix, fusedgradedvector, gradedrange,
     isblockdiag, isdual, issquare, ndims_codomain, ndims_domain, sectordata, structure,
     tensor_product, to_tensormap, with_block_indexing, with_scalar_indexing
-using LinearAlgebra: Diagonal, diag, dot, lmul!, norm, rmul!
+using LinearAlgebra: Diagonal, diag, dot, lmul!, norm, normalize, rmul!
 using MatrixAlgebraKit: MatrixAlgebraKit as MAK
 using Random: randn!
 using TensorAlgebra: TensorAlgebra, bipermutedims, contract, contractalign, eig_full,
@@ -450,6 +450,44 @@ end
         for trunc in (MAK.truncrank(2), MAK.truncerror(; rtol = 0.3))
             @test MAK.findtruncated(dev(v), trunc) == MAK.findtruncated(v, trunc)
         end
+    end
+
+    @testset "broadcast results keep the buffer type of an operand (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
+        dev = adapt(arrayt)
+        buffer(x) = x isa FusedGradedDiagonal ? x.diag.buffer : x.buffer
+        g = gradedrange([U1(0) => 2, U1(1) => 3])
+        h = gradedrange([U1(0) => 1, U1(1) => 2, U1(2) => 1])
+        b = matricize(randn((g,), (h,)))
+        _, S, Vᴴ = MAK.svd_compact(b)
+        v = FusedGradedVector(randn(5), axes(b, 1))
+        M = Vᴴ * Vᴴ'
+
+        for X in (v, b, S)
+            for f in (x -> x .* 2, x -> x .+ x, x -> 2 .* x .+ x)
+                r = f(dev(X))
+                @test r isa typeof(f(X)).name.wrapper
+                @test buffer(r) isa arrayt
+                @test adapt(Array, r) ≈ f(X)
+            end
+        end
+        for f in ((x, y) -> x .+ y, (x, y) -> y .+ x)
+            r = f(dev(S), dev(M))
+            @test r isa FusedGradedMatrix
+            @test buffer(r) isa arrayt
+            @test adapt(Array, r) ≈ f(S, M)
+        end
+        for f in (normalize, x -> 1im .* x)
+            r = f(dev(b))
+            @test buffer(r) isa arrayt
+            @test adapt(Array, r) ≈ f(b)
+        end
+
+        bI = first(GradedArrays.eachblockstoredindex(b))
+        r = view(dev(b), bI) .* 2
+        @test data(r) isa arrayt
+        @test adapt(Array, data(r)) ≈ data(view(b, bI)) .* 2
     end
 
     @testset "fused matrix permute stays fused and rejects unrepresentable permutations" begin
