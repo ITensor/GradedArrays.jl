@@ -94,6 +94,7 @@ function structure(sa::UniqueSectorArray{T, S, N, NC, ND, A}) where {T, S, N, NC
 end
 
 datatype(::Type{<:UniqueSectorArray{T, S, N, NC, ND, A}}) where {T, S, N, NC, ND, A} = A
+datatype(::Type{<:UniqueSectorArray{T, <:Any, N}}) where {T, N} = AbstractArray{T, N}
 
 function Base.copy(a::UniqueSectorArray)
     return UniqueSectorArray(copy(data(a)), structure(a))
@@ -106,12 +107,17 @@ function Base.view(
     return sector_kron(structure(a), view(data(a), I...))
 end
 
+# A block view's data is a `StridedView` of the flat buffer, so the dense result is allocated from
+# that buffer, which keeps its storage type (for example a `JLArray`).
 function Base.similar(
-        ::UniqueSectorArray,
+        a::UniqueSectorArray,
         ::Type{T},
         axes::Tuple{SectorOneTo, Vararg{SectorOneTo}}
     ) where {T}
-    return UniqueSectorArray{T}(undef, axes)
+    d = data(a) isa StridedView ? parent(data(a)) : data(a)
+    return UniqueSectorArray(
+        similar(d, T, map(length ∘ data, axes)), sector.(axes), isdual.(axes), (), ()
+    )
 end
 
 function Base.convert(

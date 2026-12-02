@@ -1,6 +1,9 @@
-using GradedArrays: GradedArray, U1, dual, gradedrange, isdual, mortar_axis, sectors
-using TensorAlgebra: TensorAlgebra, cat_axes, cat_similar, cat_style
+using Adapt: adapt
+using GradedArrays: GradedArray, U1, dual, fZ2, gradedrange, isdual, mortar_axis, sectors
+using TensorAlgebra: TensorAlgebra, cat_axes, cat_similar, cat_style, matricize
 using Test: @test, @test_throws, @testset
+
+include("setup.jl")
 
 # Concatenation produces a block-appended (mortar) result axis, in which a sector can repeat: an
 # unfused axis. Both backends support this; the fusion backend carries the unfused result axis on the
@@ -74,5 +77,34 @@ using Test: @test, @test_throws, @testset
         @test let r = cat(a1, a2; dims = (1, 2))
             Array(r) == cat(Array(a1), Array(a2); dims = (1, 2))
         end
+    end
+
+    @testset "device-backed cat (arraytype=$arrayt)" for arrayt in arraytypes
+        dev = adapt(arrayt)
+        function ondev_equal(r, r_host)
+            return matricize(r).buffer isa arrayt &&
+                matricize(adapt(Array, r)).buffer == matricize(r_host).buffer
+        end
+
+        a1 = randn(g1, g1)
+        a2 = randn(g2, g2)
+        @test ondev_equal(
+            TensorAlgebra.directsum((1, 2), dev(a1), dev(a2)),
+            TensorAlgebra.directsum((1, 2), a1, a2)
+        )
+        @test ondev_equal(cat(dev(a1), dev(a2); dims = (1, 2)), cat(a1, a2; dims = (1, 2)))
+        a3 = randn(g1, g2)
+        @test ondev_equal(cat(dev(a1), dev(a3); dims = 2), cat(a1, a3; dims = 2))
+
+        gf = gradedrange([fZ2(false) => 2, fZ2(true) => 1])
+        b1 = randn((gf, gf), (gf,))
+        b2 = randn((gf, gf), (gf,))
+        for dims in (1, 3)
+            @test ondev_equal(cat(dev(b1), dev(b2); dims), cat(b1, b2; dims))
+        end
+        @test ondev_equal(
+            TensorAlgebra.directsum((1, 2, 3), dev(b1), dev(b2)),
+            TensorAlgebra.directsum((1, 2, 3), b1, b2)
+        )
     end
 end

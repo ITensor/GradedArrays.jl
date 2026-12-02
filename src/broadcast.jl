@@ -64,20 +64,8 @@ BC.BroadcastStyle(::Type{<:FusedSectorMatrix}) = SectorStyle{2}()
 
 # Dispatches on the style rather than the axis type, which cannot tell a fused block from a
 # `UniqueSectorArray`.
-# TODO: these allocate default CPU `Array` block storage; the style should carry a data/storage type (as
-# Base's `ArrayStyle` carries the array type) so non-`Array` (e.g. GPU) block storage is preserved.
-function Base.similar(bc::BC.Broadcasted{SectorStyle{1}}, elt::Type)
-    ax = axes(flattenlinear(bc))
-    return FusedSectorVector{elt}(undef, sector(ax[1]), datalength(ax[1]))
-end
-function Base.similar(bc::BC.Broadcasted{SectorStyle{2}}, elt::Type)
-    ax = axes(flattenlinear(bc))
-    return FusedSectorMatrix{elt}(
-        undef,
-        sector(ax[1]),
-        datalength(ax[1]),
-        datalength(ax[2])
-    )
+function Base.similar(bc::BC.Broadcasted{<:SectorStyle}, elt::Type)
+    return similar(broadcast_array(flattenlinear(bc)), elt)
 end
 
 # ========================  Graded-array broadcasting  ========================
@@ -118,14 +106,12 @@ BC.BroadcastStyle(::Type{<:FusedGradedMatrix}) = FusedGradedStyle{2}()
 # Base's broadcast `axes` loses the graded axes.
 Base.axes(bc::BC.Broadcasted{<:AbstractGradedStyle}) = axes(flattenlinear(bc))
 
-# TODO: these allocate default CPU `Array` block storage; the style should carry a data/storage type (as
-# Base's `ArrayStyle` carries the array type) so non-`Array` (e.g. GPU) block storage is preserved.
 function Base.similar(bc::BC.Broadcasted{FusedGradedStyle{1}}, elt::Type)
-    return FusedGradedVector{elt}(undef, only(axes(bc)))
+    return similar(broadcast_array(flattenlinear(bc)), elt, only(axes(bc)))
 end
 function Base.similar(bc::BC.Broadcasted{FusedGradedStyle{2}}, elt::Type)
-    # The constructor takes the non-dual domain.
-    return FusedGradedMatrix{elt}(undef, axes(bc)[1], dual(axes(bc)[2]))
+    # `similar` takes the non-dual domain.
+    return similar(broadcast_array(flattenlinear(bc)), elt, axes(bc)[1], dual(axes(bc)[2]))
 end
 
 function Base.copyto!(

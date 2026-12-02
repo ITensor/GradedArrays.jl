@@ -59,13 +59,19 @@ function copy_sector!(dest::AbstractSectorArray, src::AbstractSectorArray)
     axes(dest) == axes(src) || throw(
         DimensionMismatch("sector axes mismatch in copy: $(axes(dest)) vs $(axes(src))")
     )
-    copyto!(data(dest), data(src))
+    copy!(data(dest), data(src))
     return dest
 end
 # A plain array is the full array, which equals the reduced data only under unique fusion.
 function copy_sector!(dest::AbstractSectorArray, src::AbstractArray)
     require_unique_fusion(dest)
-    copyto!(data(dest), src)
+    # Strided's `copy!` runs as a kernel only when both sides are `StridedView`s; Base's falls
+    # back to `copyto_unaliased!`, which indexes a device source element by element.
+    if data(dest) isa StridedView && isstrided(src)
+        copy!(data(dest), StridedView(src))
+    else
+        copyto!(data(dest), src)
+    end
     return dest
 end
 

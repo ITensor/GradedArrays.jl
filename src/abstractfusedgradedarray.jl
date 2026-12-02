@@ -255,20 +255,17 @@ end
 #  Matrix functions
 # ---------------------------------------------------------------------------
 
-# A separate `::Type{T}` method so the `convert` target is concrete. Inlined into the loop below,
-# Julia 1.10 widens the block container to `AbstractArray` and reconstruction throws (#175).
-function convert_eltypes(::Type{T}, arrays) where {T}
-    return map(array -> convert(AbstractArray{T}, array), arrays)
-end
-
 for f in TensorAlgebra.MATRIX_FUNCTIONS
     @eval function Base.$f(A::AbstractFusedGradedMatrix)
         raw = map(Base.$f, sectordata(A))
         # Block eltypes can differ, for example `sqrt` of a real block can be complex.
         T = mapreduce(eltype, promote_type, raw; init = eltype(A))
-        return fusedgradedmatrix(
-            convert_eltypes(T, raw), axis_codomain(A), axis_domain(A)
-        )
+        C = similar(A, T, axis_codomain(A), axis_domain(A))
+        dest = sectordata(C)
+        for (s, b) in pairs(raw)
+            copyto!(dest[s], b)
+        end
+        return C
     end
 end
 

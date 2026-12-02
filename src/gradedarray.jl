@@ -108,16 +108,22 @@ Base.view(a::GradedArray{T, <:Any, 1}, I::Block{1}) where {T} = viewblock(a, I)
 # a no-argument call at N=0.
 Base.getindex(a::GradedArray{<:Any, <:Any, 0}) = TK.scalar(to_tensormap(a))
 function Base.setindex!(a::GradedArray{<:Any, <:Any, 0}, value)
-    only(values(sectordata(matricize(a))))[begin] = value
+    fill!(only(values(sectordata(matricize(a)))), value)
     return a
 end
 
-# TODO: derive the block data type from the `FusedGradedMatrix` block type (its `D`) rather than
-# hardcoding `Array{T, N}`, so non-`Array` storage (GPU, etc.) is preserved — e.g. via
-# `Base.promote_op` on `view(A, ::Block)` (the actual returned block type). Also only well-defined
-# for unique fusion (blocks are `UniqueSectorArray` only then); tie it to that guard.
+# The block data of other storage types differs between host and device, and between sorted and
+# unsorted axes, so only the `UniqueSectorArray` wrapper is fixed.
 function blocktype(::Type{<:GradedArray{T, S, N, NC, ND}}) where {T, S, N, NC, ND}
-    return UniqueSectorArray{T, S, N, NC, ND, Array{T, N}}
+    return UniqueSectorArray{T, S, N, NC, ND}
+end
+# `viewblock` slices TensorKit's `StridedView` of the buffer; `StridedView` replaces an `Array`
+# parent with its `Memory`, so the parent type is taken from `StridedView` of the buffer type.
+function blocktype(
+        ::Type{<:GradedArray{T, S, N, NC, ND, <:FusedGradedMatrix{T, S, V}}}
+    ) where {T, S, N, NC, ND, V}
+    P = fieldtype(Base.promote_op(StridedView, V), :parent)
+    return UniqueSectorArray{T, S, N, NC, ND, StridedView{T, N, P, typeof(identity)}}
 end
 blocktype(a::GradedArray) = blocktype(typeof(a))
 
@@ -428,9 +434,6 @@ function BC.BroadcastStyle(::GradedStyle, ::AbstractFusedGradedStyle)
     return error("cannot broadcast a `GradedArray` together with a fused graded array")
 end
 
-# TODO: This picks the default block data type and so does not preserve non-`Array` block types
-# (e.g. GPU arrays). Carry the block data type on `GradedStyle` and use it here, as BlockSparseArrays
-# does for its broadcast style.
 function Base.similar(bc::BC.Broadcasted{<:GradedStyle}, elt::Type)
     lb = flattenlinear(bc)
     bi = biaxes(lb)

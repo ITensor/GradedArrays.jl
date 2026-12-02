@@ -5,7 +5,7 @@ using GradedArrays: GradedArrays, FusedGradedDiagonal, FusedGradedMatrix, FusedG
     fSU2, fZ2, fusedgradeddiagonal, fusedgradedmatrix, fusedgradedvector, gradedrange,
     isblockdiag, isdual, issquare, ndims_codomain, ndims_domain, sectordata, structure,
     tensor_product, to_tensormap, with_block_indexing, with_scalar_indexing
-using LinearAlgebra: Diagonal, diag, dot, lmul!, norm, rmul!
+using LinearAlgebra: Diagonal, diag, dot, lmul!, norm, normalize, rmul!
 using MatrixAlgebraKit: MatrixAlgebraKit as MAK
 using Random: randn!
 using TensorAlgebra: TensorAlgebra, bipermutedims, contract, contractalign, eig_full,
@@ -399,8 +399,7 @@ end
             TensorKit.permute(TensorKit.TensorMap(dense), ((1, 2), ()))
     end
 
-    # Without densifying first, TensorKit's GPU extension throws a MethodError from
-    # `add_transform_kernel!` for a GPU-array buffer.
+    # Transposing the diagonal `S` of an SVD keeps the device buffer and matches TensorKit's permute.
     @testset "transpose of a FusedGradedDiagonal ($G, arraytype=$arrayt)" for (G, g) in (
                 ("U1", gradedrange([U1(0) => 2, U1(1) => 3])),
                 ("fZ2", gradedrange([fZ2(false) => 2, fZ2(true) => 3])),
@@ -414,6 +413,40 @@ end
         @test matricize(p).buffer isa arrayt
         @test TensorKit.TensorMap(adapt(Array, p)) ≈
             TensorKit.permute(TensorKit.TensorMap(a), ((2,), (1,)))
+    end
+
+    @testset "rank-0 setindex! (arraytype=$arrayt)" for arrayt in arraytypes
+        a = adapt(arrayt)(GradedArray{Float64, U1}(undef, (), ()))
+        a[] = 3.5
+        @test matricize(a).buffer isa arrayt
+        @test adapt(Array, a)[] == 3.5
+    end
+
+    @testset "blocktype matches the block view (arraytype=$arrayt)" for arrayt in arraytypes
+        dev = adapt(arrayt)
+        for g in
+            (gradedrange([U1(0) => 2, U1(1) => 3]), gradedrange([U1(1) => 2, U1(0) => 1]))
+            a = dev(randn(Float64, (g,), (g,)))
+            _, S, _ = MAK.svd_compact(matricize(randn((g,), (g,))))
+            d = dev(GradedArray(S, (g,), (g,)))
+            @test isconcretetype(GradedArrays.blocktype(a))
+            with_block_indexing() do
+                @test view(a, Block(1, 1)) isa GradedArrays.blocktype(a)
+                @test view(d, Block(1, 1)) isa GradedArrays.blocktype(d)
+            end
+        end
+    end
+
+    @testset "undef constructors take a buffer type (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
+        g = gradedrange([U1(0) => 2, U1(1) => 3])
+        v = FusedGradedVector{Float64, U1, arrayt{Float64, 1}}(undef, g)
+        @test v.buffer isa arrayt{Float64, 1}
+        @test length(v.buffer) == 5
+        d = FusedGradedDiagonal{Float64, U1, arrayt{Float64, 1}}(undef, g)
+        @test d.diag.buffer isa arrayt{Float64, 1}
+        @test size(d) == (5, 5)
     end
 
     @testset "allocations take the buffer type of an operand (arraytype=$arrayt)" for arrayt in
@@ -449,6 +482,112 @@ end
         v = FusedGradedVector([3.0, 1.0, 4.0, 1.5, 9.0], gf)
         for trunc in (MAK.truncrank(2), MAK.truncerror(; rtol = 0.3))
             @test MAK.findtruncated(dev(v), trunc) == MAK.findtruncated(v, trunc)
+        end
+    end
+
+    @testset "truncation indices are host vectors (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
+        dev = adapt(arrayt)
+        g = gradedrange([U1(0) => 3, U1(1) => 4])
+        v = FusedGradedVector([3.0, 1.0, 1.0e-14, 4.0, 1.5, 9.0, 1.0e-14], g)
+        for trunc in (
+                MAK.trunctol(; atol = 1.0e-12),
+                MAK.truncfilter(x -> x > 2),
+                MAK.truncrank(2) & MAK.trunctol(; atol = 1.0e-12),
+            )
+            for f in (MAK.findtruncated, MAK.findtruncated_svd)
+                inds = f(dev(v), trunc)
+                @test inds isa Vector{<:Union{Vector{Int}, UnitRange{Int}}}
+                @test inds == f(v, trunc)
+            end
+        end
+
+        trunc = MAK.truncrank(3) & MAK.trunctol(; atol = 1.0e-12)
+        m = matricize(randn((g,), (g,)))
+        USVᴴ = MAK.svd_compact(m)
+        (Ũ, S̃, Ṽᴴ), _ = MAK.truncate(MAK.svd_trunc!, USVᴴ, trunc)
+        (Ũd, S̃d, Ṽᴴd), _ = MAK.truncate(MAK.svd_trunc!, dev.(USVᴴ), trunc)
+        @test Ũd.buffer isa arrayt && S̃d.diag.buffer isa arrayt && Ṽᴴd.buffer isa arrayt
+        @test adapt(Array, Ũd * S̃d * Ṽᴴd) ≈ Ũ * S̃ * Ṽᴴ
+
+        DV = MAK.eigh_full(MAK.project_hermitian(m))
+        (D̃, Ṽ), _ = MAK.truncate(MAK.eigh_trunc!, DV, trunc)
+        (D̃d, Ṽd), _ = MAK.truncate(MAK.eigh_trunc!, dev.(DV), trunc)
+        @test D̃d.diag.buffer isa arrayt && Ṽd.buffer isa arrayt
+        @test adapt(Array, Ṽd * D̃d * Ṽd') ≈ Ṽ * D̃ * Ṽ'
+
+        if nameof(arrayt) !== :JLArray
+            Ud, Sd, Vᴴd, _ = MAK.svd_trunc(dev(m); trunc = (; maxrank = 3, rtol = 1.0e-12))
+            U, S, Vᴴ, _ = MAK.svd_trunc(m; trunc = (; maxrank = 3, rtol = 1.0e-12))
+            @test Ud.buffer isa arrayt && Sd.diag.buffer isa arrayt && Vᴴd.buffer isa arrayt
+            @test adapt(Array, Ud * Sd * Vᴴd) ≈ U * S * Vᴴ
+        end
+    end
+
+    @testset "broadcast results keep the buffer type of an operand (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
+        dev = adapt(arrayt)
+        buffer(x) = x isa FusedGradedDiagonal ? x.diag.buffer : x.buffer
+        g = gradedrange([U1(0) => 2, U1(1) => 3])
+        h = gradedrange([U1(0) => 1, U1(1) => 2, U1(2) => 1])
+        b = matricize(randn((g,), (h,)))
+        _, S, Vᴴ = MAK.svd_compact(b)
+        v = FusedGradedVector(randn(5), axes(b, 1))
+        M = Vᴴ * Vᴴ'
+
+        for X in (v, b, S)
+            for f in (x -> x .* 2, x -> x .+ x, x -> 2 .* x .+ x)
+                r = f(dev(X))
+                @test r isa typeof(f(X)).name.wrapper
+                @test buffer(r) isa arrayt
+                @test adapt(Array, r) ≈ f(X)
+            end
+        end
+        for f in ((x, y) -> x .+ y, (x, y) -> y .+ x)
+            r = f(dev(S), dev(M))
+            @test r isa FusedGradedMatrix
+            @test buffer(r) isa arrayt
+            @test adapt(Array, r) ≈ f(S, M)
+        end
+        for f in (normalize, x -> 1im .* x)
+            r = f(dev(b))
+            @test buffer(r) isa arrayt
+            @test adapt(Array, r) ≈ f(b)
+        end
+
+        bI = first(GradedArrays.eachblockstoredindex(b))
+        r = view(dev(b), bI) .* 2
+        @test data(r) isa arrayt
+        @test adapt(Array, data(r)) ≈ data(view(b, bI)) .* 2
+    end
+
+    @testset "diag, map and block results allocate from the input (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
+        dev = adapt(arrayt)
+        g = gradedrange([U1(0) => 2, U1(1) => 3])
+        h = gradedrange([U1(0) => 1, U1(1) => 2, U1(2) => 1])
+        msq = matricize(randn((g,), (g,)))
+        v = FusedGradedVector(randn(5), g)
+
+        d = diag(dev(msq))
+        @test d.buffer isa arrayt
+        @test adapt(Array, d) ≈ diag(msq)
+        r = map(abs, dev(v))
+        @test r.buffer isa arrayt
+        @test adapt(Array, r) ≈ map(abs, v)
+
+        a = randn((g, h), (g,))
+        with_block_indexing() do
+            for bI in GradedArrays.eachblockstoredindex(a)
+                for f in (x -> x .* 2, x -> permutedims(x, (3, 1, 2)))
+                    r = f(view(dev(a), bI))
+                    @test parent(data(r)) isa arrayt
+                    @test adapt(Array, Array(data(r))) ≈ Array(data(f(view(a, bI))))
+                end
+            end
         end
     end
 
