@@ -128,6 +128,16 @@ function FusedGradedVector{T}(::UndefInitializer, axis::AbstractGradedOneTo) whe
     return FusedGradedVector(Vector{T}(undef, sum(datalengths(axis); init = 0)), axis)
 end
 
+# Lets a caller forward its own buffer type, for example a GPU array.
+function FusedGradedVector{T, S, V}(
+        ::UndefInitializer, axis::AbstractGradedOneTo
+    ) where {T, S, V}
+    ax = FusedGradedOneTo(axis)
+    datalayout = sectordatalayout(ax)
+    buffer = V(undef, bufferlength(datalayout))
+    return FusedGradedVector{T, S, V}(buffer, ax, datalayout)
+end
+
 # A flat buffer of length `n` with the storage type of the first block, for example a GPU array;
 # a `Vector` when there are no blocks or `similar` of the block is not a `DenseVector`.
 function similar_buffer(blocks, n::Integer)

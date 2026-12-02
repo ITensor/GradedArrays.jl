@@ -415,6 +415,23 @@ end
             TensorKit.permute(TensorKit.TensorMap(a), ((2,), (1,)))
     end
 
+    @testset "rank-0 setindex! (arraytype=$arrayt)" for arrayt in arraytypes
+        a = adapt(arrayt)(GradedArray{Float64, U1}(undef, (), ()))
+        a[] = 3.5
+        @test matricize(a).buffer isa arrayt
+        @test adapt(Array, a)[] == 3.5
+    end
+
+    @testset "undef constructors take a buffer type (arraytype=$arrayt)" for arrayt in arraytypes
+        g = gradedrange([U1(0) => 2, U1(1) => 3])
+        v = FusedGradedVector{Float64, U1, arrayt{Float64, 1}}(undef, g)
+        @test v.buffer isa arrayt{Float64, 1}
+        @test length(v.buffer) == 5
+        d = FusedGradedDiagonal{Float64, U1, arrayt{Float64, 1}}(undef, g)
+        @test d.diag.buffer isa arrayt{Float64, 1}
+        @test size(d) == (5, 5)
+    end
+
     @testset "allocations take the buffer type of an operand (arraytype=$arrayt)" for arrayt in
         arraytypes
 
