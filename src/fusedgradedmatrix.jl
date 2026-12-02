@@ -95,11 +95,7 @@ function fusedgradedmatrix(
     sectors = [to_sector(first(p)) for p in ps]
     data = [last(p) for p in ps]
     allunique(sectors) || throw(ArgumentError("sectors must be unique"))
-    cod = FusedGradedOneTo(codomain)
-    dom = FusedGradedOneTo(domain)
-    datalayout = sectordatalayout(cod, dom)
-    buffer = similar_buffer(data, bufferlength(datalayout))
-    m = FusedGradedMatrix(buffer, cod, dom, datalayout)
+    m = FusedGradedMatrix{eltype(eltype(data))}(undef, codomain, domain)
     # The argument shadows the `sectordata` function.
     dest = GA.sectordata(m)
     issetequal(keys(dest), sectors) || throw(ArgumentError("invalid blocks"))
@@ -184,7 +180,12 @@ end
 # the concatenation of the block diagonals.
 function LinearAlgebra.diag(m::FusedGradedMatrix)
     checksquare(m)
-    return fusedgradedvector(map(MAK.diagview, sectordata(m)))
+    v = similar(m, eltype(m), axis_codomain(m))
+    dest = sectordata(v)
+    for (s, b) in pairs(sectordata(m))
+        copyto!(dest[s], MAK.diagview(b))
+    end
+    return v
 end
 function LinearAlgebra.diag(m::FusedGradedMatrix, k::Integer)
     return error("`diag` on a `FusedGradedMatrix` supports only the main diagonal")
