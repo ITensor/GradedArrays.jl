@@ -452,6 +452,44 @@ end
         end
     end
 
+    @testset "truncation indices are host vectors (arraytype=$arrayt)" for arrayt in arraytypes
+        dev = adapt(arrayt)
+        g = gradedrange([U1(0) => 3, U1(1) => 4])
+        v = FusedGradedVector([3.0, 1.0, 1.0e-14, 4.0, 1.5, 9.0, 1.0e-14], g)
+        for trunc in (
+                MAK.trunctol(; atol = 1.0e-12),
+                MAK.truncfilter(x -> x > 2),
+                MAK.truncrank(2) & MAK.trunctol(; atol = 1.0e-12),
+            )
+            for f in (MAK.findtruncated, MAK.findtruncated_svd)
+                inds = f(dev(v), trunc)
+                @test inds isa Vector{<:Union{Vector{Int}, UnitRange{Int}}}
+                @test inds == f(v, trunc)
+            end
+        end
+
+        trunc = MAK.truncrank(3) & MAK.trunctol(; atol = 1.0e-12)
+        m = matricize(randn((g,), (g,)))
+        USVᴴ = MAK.svd_compact(m)
+        (Ũ, S̃, Ṽᴴ), _ = MAK.truncate(MAK.svd_trunc!, USVᴴ, trunc)
+        (Ũd, S̃d, Ṽᴴd), _ = MAK.truncate(MAK.svd_trunc!, dev.(USVᴴ), trunc)
+        @test Ũd.buffer isa arrayt && S̃d.diag.buffer isa arrayt && Ṽᴴd.buffer isa arrayt
+        @test adapt(Array, Ũd * S̃d * Ṽᴴd) ≈ Ũ * S̃ * Ṽᴴ
+
+        DV = MAK.eigh_full(MAK.project_hermitian(m))
+        (D̃, Ṽ), _ = MAK.truncate(MAK.eigh_trunc!, DV, trunc)
+        (D̃d, Ṽd), _ = MAK.truncate(MAK.eigh_trunc!, dev.(DV), trunc)
+        @test D̃d.diag.buffer isa arrayt && Ṽd.buffer isa arrayt
+        @test adapt(Array, Ṽd * D̃d * Ṽd') ≈ Ṽ * D̃ * Ṽ'
+
+        if nameof(arrayt) !== :JLArray
+            Ud, Sd, Vᴴd, _ = MAK.svd_trunc(dev(m); trunc = (; maxrank = 3, rtol = 1.0e-12))
+            U, S, Vᴴ, _ = MAK.svd_trunc(m; trunc = (; maxrank = 3, rtol = 1.0e-12))
+            @test Ud.buffer isa arrayt && Sd.diag.buffer isa arrayt && Vᴴd.buffer isa arrayt
+            @test adapt(Array, Ud * Sd * Vᴴd) ≈ U * S * Vᴴ
+        end
+    end
+
     @testset "broadcast results keep the buffer type of an operand (arraytype=$arrayt)" for arrayt in
         arraytypes
 
