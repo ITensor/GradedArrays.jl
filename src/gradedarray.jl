@@ -822,17 +822,17 @@ end
 # Unlike the generic method this skips the `zero!`, since every consumer overwrites the
 # destination in full.
 function TensorAlgebra.allocate_output(
-        ::typeof(TensorAlgebra.contract),
+        ::typeof(TensorAlgebra.contractpermalign),
         perm_dest_codomain, perm_dest_domain,
         a1::GradedArray, perm1_codomain, perm1_domain,
         a2::GradedArray, perm2_codomain, perm2_domain
     )
     check_input(
-        TensorAlgebra.contract,
+        TensorAlgebra.contractperm,
         a1, perm1_codomain, perm1_domain, a2, perm2_codomain, perm2_domain
     )
     axes_codomain, axes_domain = TensorAlgebra.output_axes(
-        TensorAlgebra.contract,
+        TensorAlgebra.contractpermalign,
         perm_dest_codomain, perm_dest_domain,
         a1, perm1_codomain, perm1_domain,
         a2, perm2_codomain, perm2_domain
