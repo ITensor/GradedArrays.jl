@@ -424,7 +424,8 @@ end
 
     @testset "blocktype matches the block view (arraytype=$arrayt)" for arrayt in arraytypes
         dev = adapt(arrayt)
-        for g in (gradedrange([U1(0) => 2, U1(1) => 3]), gradedrange([U1(1) => 2, U1(0) => 1]))
+        for g in
+            (gradedrange([U1(0) => 2, U1(1) => 3]), gradedrange([U1(1) => 2, U1(0) => 1]))
             a = dev(randn(Float64, (g,), (g,)))
             _, S, _ = MAK.svd_compact(matricize(randn((g,), (g,))))
             d = dev(GradedArray(S, (g,), (g,)))
@@ -436,7 +437,9 @@ end
         end
     end
 
-    @testset "undef constructors take a buffer type (arraytype=$arrayt)" for arrayt in arraytypes
+    @testset "undef constructors take a buffer type (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
         g = gradedrange([U1(0) => 2, U1(1) => 3])
         v = FusedGradedVector{Float64, U1, arrayt{Float64, 1}}(undef, g)
         @test v.buffer isa arrayt{Float64, 1}
@@ -482,7 +485,9 @@ end
         end
     end
 
-    @testset "truncation indices are host vectors (arraytype=$arrayt)" for arrayt in arraytypes
+    @testset "truncation indices are host vectors (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
         dev = adapt(arrayt)
         g = gradedrange([U1(0) => 3, U1(1) => 4])
         v = FusedGradedVector([3.0, 1.0, 1.0e-14, 4.0, 1.5, 9.0, 1.0e-14], g)
