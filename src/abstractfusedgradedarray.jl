@@ -458,12 +458,26 @@ end
 
 function TensorAlgebra.check_input(
         ::typeof(mul!),
-        C::AbstractFusedGradedMatrix, A::AbstractFusedGradedMatrix, B::AbstractFusedGradedMatrix
+        C::AbstractFusedGradedMatrix, A::AbstractFusedGradedMatrix,
+        B::AbstractFusedGradedMatrix,
+        α::Number, β::Number
     )
     check_input(*, A, B)
     axes(C, 1) == axes(A, 1) || throw(DimensionMismatch())
     axes(C, 2) == axes(B, 2) || throw(DimensionMismatch())
     return nothing
+end
+function TensorAlgebra.check_input(
+        ::typeof(LinearAlgebra.lmul!), A::AbstractFusedGradedMatrix,
+        B::AbstractFusedGradedMatrix
+    )
+    return check_input(mul!, B, A, B, true, false)
+end
+function TensorAlgebra.check_input(
+        ::typeof(LinearAlgebra.rmul!), A::AbstractFusedGradedMatrix,
+        B::AbstractFusedGradedMatrix
+    )
+    return check_input(mul!, A, A, B, true, false)
 end
 
 # Only an identity copy or an adjoint keeps the first axis non-dual, which fused storage requires.
@@ -524,7 +538,7 @@ function LinearAlgebra.mul!(
         B::AbstractFusedGradedMatrix,
         α::Number, β::Number
     )
-    check_input(mul!, C, A, B)
+    check_input(mul!, C, A, B, α, β)
     dA, dB = sectordata(A), sectordata(B)
     for (s, c) in pairs(sectordata(C))
         if haskey(dA, s) && haskey(dB, s)
@@ -554,7 +568,7 @@ end
 # Used by MatrixAlgebraKit's SVD-based `left_orth!` / `right_orth!`, which scale the orthogonal
 # factor in place by the singular values with `lmul!(S, C)` / `rmul!(C, S)`.
 function LinearAlgebra.lmul!(A::AbstractFusedGradedMatrix, B::AbstractFusedGradedMatrix)
-    check_input(mul!, B, A, B)
+    check_input(LinearAlgebra.lmul!, A, B)
     dA = sectordata(A)
     for (s, b) in pairs(sectordata(B))
         LinearAlgebra.lmul!(dA[s], b)
@@ -562,7 +576,7 @@ function LinearAlgebra.lmul!(A::AbstractFusedGradedMatrix, B::AbstractFusedGrade
     return B
 end
 function LinearAlgebra.rmul!(A::AbstractFusedGradedMatrix, B::AbstractFusedGradedMatrix)
-    check_input(mul!, A, A, B)
+    check_input(LinearAlgebra.rmul!, A, B)
     dB = sectordata(B)
     for (s, a) in pairs(sectordata(A))
         LinearAlgebra.rmul!(a, dB[s])
