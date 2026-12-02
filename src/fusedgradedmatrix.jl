@@ -95,7 +95,11 @@ function fusedgradedmatrix(
     sectors = [to_sector(first(p)) for p in ps]
     data = [last(p) for p in ps]
     allunique(sectors) || throw(ArgumentError("sectors must be unique"))
-    m = FusedGradedMatrix{eltype(eltype(data))}(undef, codomain, domain)
+    cod = FusedGradedOneTo(codomain)
+    dom = FusedGradedOneTo(domain)
+    datalayout = sectordatalayout(cod, dom)
+    buffer = similar_buffer(data, bufferlength(datalayout))
+    m = FusedGradedMatrix(buffer, cod, dom, datalayout)
     # The argument shadows the `sectordata` function.
     dest = GA.sectordata(m)
     issetequal(keys(dest), sectors) || throw(ArgumentError("invalid blocks"))

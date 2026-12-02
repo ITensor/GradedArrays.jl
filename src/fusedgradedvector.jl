@@ -128,6 +128,16 @@ function FusedGradedVector{T}(::UndefInitializer, axis::AbstractGradedOneTo) whe
     return FusedGradedVector(Vector{T}(undef, sum(datalengths(axis); init = 0)), axis)
 end
 
+# A flat buffer of length `n` with the storage type of the first block, for example a GPU array;
+# a `Vector` when there are no blocks or `similar` of the block is not a `DenseVector`.
+function similar_buffer(blocks, n::Integer)
+    T = eltype(eltype(blocks))
+    isempty(blocks) && return Vector{T}(undef, n)
+    b = first(blocks)
+    buffer = similar(b isa StridedView ? parent(b) : b, T, n)
+    return buffer isa DenseVector ? buffer : Vector{T}(undef, n)
+end
+
 # Build from `sector => data` pairs, or a `Dictionary` keyed by sector. The sectors must be sorted
 # and unique.
 function fusedgradedvector(sectordata)
@@ -137,7 +147,7 @@ function fusedgradedvector(sectordata)
     allunique(sectors) || throw(ArgumentError("sectors must be unique"))
     issorted(sectors) || throw(ArgumentError("sectors must be sorted"))
     axis = FusedGradedOneTo(sectors, [length(b) for b in data])
-    v = FusedGradedVector{eltype(eltype(data))}(undef, axis)
+    v = FusedGradedVector(similar_buffer(data, sum(length, data; init = 0)), axis)
     # The argument shadows the `sectordata` function.
     dest = GA.sectordata(v)
     for (s, b) in zip(sectors, data)
