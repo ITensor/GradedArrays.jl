@@ -422,7 +422,9 @@ end
         @test adapt(Array, a)[] == 3.5
     end
 
-    @testset "undef constructors take a buffer type (arraytype=$arrayt)" for arrayt in arraytypes
+    @testset "undef constructors take a buffer type (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
         g = gradedrange([U1(0) => 2, U1(1) => 3])
         v = FusedGradedVector{Float64, U1, arrayt{Float64, 1}}(undef, g)
         @test v.buffer isa arrayt{Float64, 1}
