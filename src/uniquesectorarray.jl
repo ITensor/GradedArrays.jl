@@ -94,6 +94,7 @@ function structure(sa::UniqueSectorArray{T, S, N, NC, ND, A}) where {T, S, N, NC
 end
 
 datatype(::Type{<:UniqueSectorArray{T, S, N, NC, ND, A}}) where {T, S, N, NC, ND, A} = A
+datatype(::Type{<:UniqueSectorArray{T, <:Any, N}}) where {T, N} = AbstractArray{T, N}
 
 function Base.copy(a::UniqueSectorArray)
     return UniqueSectorArray(copy(data(a)), structure(a))
