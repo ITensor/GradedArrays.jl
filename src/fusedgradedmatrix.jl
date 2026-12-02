@@ -147,6 +147,11 @@ axes_domain(m::FusedGradedMatrix) = (m.axis_domain,)
 Base.dataids(m::FusedGradedMatrix) = Base.dataids(m.buffer)
 Base.parent(m::FusedGradedMatrix) = m.buffer
 
+function Adapt.adapt_structure(to, m::FusedGradedMatrix)
+    buffer = adapt(to, m.buffer)
+    return FusedGradedMatrix(buffer, m.axis_codomain, m.axis_domain, m.datalayout)
+end
+
 # ========================  setsectors  ========================
 
 function setsectors(m::FusedGradedMatrix, ss::AbstractVector)
@@ -193,7 +198,7 @@ function Base.similar(
         codomain::FusedGradedOneTo{S},
         domain::FusedGradedOneTo{S}
     ) where {S}
-    return FusedGradedMatrix{eltype(m)}(undef, codomain, domain)
+    return similar(m, eltype(m), codomain, domain)
 end
 function Base.similar(
         m::FusedGradedMatrix,
@@ -201,18 +206,15 @@ function Base.similar(
         codomain::FusedGradedOneTo{S},
         domain::FusedGradedOneTo{S}
     ) where {T, S}
-    if T <: Number
-        return FusedGradedMatrix{T}(undef, codomain, domain)
-    elseif T <: AbstractMatrix
-        return FusedGradedMatrix{eltype(T)}(undef, codomain, domain)
-    else
-        throw(ArgumentError("invalid type $T"))
-    end
+    datalayout = sectordatalayout(codomain, domain)
+    buffer = similar(m.buffer, T, bufferlength(datalayout))
+    return FusedGradedMatrix(buffer, codomain, domain, datalayout)
 end
+# A single axis gives a `FusedGradedVector`, as `similar(::Matrix, T, (n,))` gives a `Vector`.
 function Base.similar(
         m::FusedGradedMatrix,
         ::Type{T},
         axis::FusedGradedOneTo{S}
-    ) where {T <: AbstractVector, S}
-    return FusedGradedVector{eltype(T)}(undef, axis)
+    ) where {T, S}
+    return FusedGradedVector(similar(m.buffer, T, sum(datalengths(axis); init = 0)), axis)
 end

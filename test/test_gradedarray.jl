@@ -14,6 +14,8 @@ using TensorKit: TensorKit, @tensor
 using TensorKitSectors: TensorKitSectors as TKS
 using Test: @test, @test_throws, @testset
 
+include("setup.jl")
+
 # `GradedArray` delegates its heavy fusion-tree work (braiding, fermion signs, recoupling) to
 # `TensorKit.TensorMap`, so every check here validates against the corresponding TensorKit
 # operation on `TensorMap(fa)`. Contractions that change a factor's codomain/domain split are
@@ -395,6 +397,59 @@ end
         @test p isa GradedArray
         @test TensorKit.TensorMap(p) ≈
             TensorKit.permute(TensorKit.TensorMap(dense), ((1, 2), ()))
+    end
+
+    # Without densifying first, TensorKit's GPU extension throws a MethodError from
+    # `add_transform_kernel!` for a GPU-array buffer.
+    @testset "transpose of a FusedGradedDiagonal ($G, arraytype=$arrayt)" for (G, g) in (
+                ("U1", gradedrange([U1(0) => 2, U1(1) => 3])),
+                ("fZ2", gradedrange([fZ2(false) => 2, fZ2(true) => 3])),
+            ),
+            arrayt in arraytypes
+
+        dev = adapt(arrayt)
+        _, S, _ = MAK.svd_compact(matricize(randn((g,), (g,))))
+        a = GradedArray(S, (g,), (g,))
+        p = bipermutedims(dev(a), (2,), (1,))
+        @test matricize(p).buffer isa arrayt
+        @test TensorKit.TensorMap(adapt(Array, p)) ≈
+            TensorKit.permute(TensorKit.TensorMap(a), ((2,), (1,)))
+    end
+
+    @testset "allocations take the buffer type of an operand (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
+        dev = adapt(arrayt)
+        ondev(m) = m.buffer isa arrayt
+        g = gradedrange([U1(0) => 2, U1(1) => 3])
+        h = gradedrange([U1(0) => 1, U1(1) => 2, U1(2) => 1])
+
+        a, b = randn(ComplexF64, (g, h), (g,)), randn(Float64, (g,), (h,))
+        A, B = matricize(dev(a)), matricize(dev(b))
+        gf, hf = GradedArrays.axis_codomain(B), GradedArrays.axis_domain(B)
+        D = dev(FusedGradedDiagonal(randn(5), gf))
+
+        @test ondev(similar(B, ComplexF32, gf, hf))
+        @test similar(B, Float32, hf) isa FusedGradedVector{Float32}
+        @test ondev(similar(B, Float32, hf))
+        @test ondev(similar(D, Float64, gf, gf))
+        @test ondev(similar(D', Float64).diag)
+        for (X, Y) in ((A, B), (B, B'), (D, B), (B', D), (D, D))
+            Z = GradedArrays.allocate_output(*, X, Y)
+            @test ondev(Z isa FusedGradedDiagonal ? Z.diag : Z)
+        end
+        @test ondev(matricize(TensorAlgebra.similar_map(dev(a), Float32, (g,), (g, h))))
+
+        alg = MAK.default_algorithm(MAK.svd_compact!, matricize(b))
+        U, S̃, Vᴴ = MAK.initialize_output(MAK.svd_compact!, B, alg)
+        @test ondev(U) && ondev(S̃.diag) && ondev(Vᴴ)
+        @test ondev(MAK.initialize_output(MAK.svd_vals!, B, alg))
+
+        # Ranking values across sectors must not index a device buffer entry by entry.
+        v = FusedGradedVector([3.0, 1.0, 4.0, 1.5, 9.0], gf)
+        for trunc in (MAK.truncrank(2), MAK.truncerror(; rtol = 0.3))
+            @test MAK.findtruncated(dev(v), trunc) == MAK.findtruncated(v, trunc)
+        end
     end
 
     @testset "fused matrix permute stays fused and rejects unrepresentable permutations" begin

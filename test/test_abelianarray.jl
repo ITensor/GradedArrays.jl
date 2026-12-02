@@ -993,6 +993,8 @@ end
     @test_throws ErrorException minimum(a)
     @test_throws ErrorException extrema(a)
     @test_throws ErrorException maximum(abs, a)
+    @test_throws ErrorException prod(a)
+    @test_throws ErrorException mapreduce(abs, +, a)
 end
 
 @testset "sum over the fused matrix" begin

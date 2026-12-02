@@ -67,6 +67,10 @@ Base.dataids(fa::GradedArray) = Base.dataids(matricize(fa))
 # Unwrapping `parent` repeatedly reaches the flat storage buffer, which `TensorAlgebra.data` uses.
 Base.parent(fa::GradedArray) = matricize(fa)
 
+function Adapt.adapt_structure(to, fa::GradedArray)
+    return GradedArray(adapt(to, matricize(fa)), axes_codomain(fa), axes_domain(fa))
+end
+
 # ============================  block indexing (unique fusion)  ============================
 # Unique fusion only: for a non-abelian symmetry the leg sectors of a `Block` don't determine the
 # block.
@@ -184,7 +188,7 @@ function Base.similar(
 end
 # Otherwise Base returns a rank-0 `Array`.
 function Base.similar(a::GradedArray, ::Type{T}, ::Tuple{}) where {T}
-    return GradedArray{T, sectortype(a)}(undef, (), ())
+    return TensorAlgebra.similar_map(a, T, (), ())
 end
 
 # ============================  copyto!  ============================
@@ -339,25 +343,17 @@ function GradedArray{T, S}(
     return GradedArray(m, axes_codomain, axes_domain)
 end
 
+# The sector type is read from the prototype, since both axis tuples may be empty (rank 0).
 function TensorAlgebra.similar_map(
-        ::GradedArray, ::Type{T},
-        axes_codomain::Tuple{AbstractGradedOneTo, Vararg{AbstractGradedOneTo}},
+        fa::GradedArray, ::Type{T},
+        axes_codomain::Tuple{Vararg{AbstractGradedOneTo}},
         axes_domain::Tuple{Vararg{AbstractGradedOneTo}}
     ) where {T}
-    return GradedArray{T}(undef, axes_codomain, axes_domain)
-end
-function TensorAlgebra.similar_map(
-        ::GradedArray, ::Type{T},
-        axes_codomain::Tuple{},
-        axes_domain::Tuple{AbstractGradedOneTo, Vararg{AbstractGradedOneTo}}
-    ) where {T}
-    return GradedArray{T}(undef, axes_codomain, axes_domain)
-end
-# The empty axes carry no sector type.
-function TensorAlgebra.similar_map(
-        fa::GradedArray, ::Type{T}, axes_codomain::Tuple{}, axes_domain::Tuple{}
-    ) where {T}
-    return GradedArray{T, sectortype(fa)}(undef, axes_codomain, axes_domain)
+    S = sectortype(fa)
+    codomain = fuseaxes(S, axes_codomain)
+    domain = fuseaxes(S, axes_domain)
+    m = similar(matricize(fa), T, codomain, domain)
+    return GradedArray(m, axes_codomain, axes_domain)
 end
 
 for f! in (:rand!, :randn!)
@@ -385,18 +381,12 @@ Base.iszero(fa::GradedArray) = iszero(matricize(fa))
 
 # ============================  reductions  ============================
 # Ambiguous, since reducing over `Array(a)` and over `matricize(a)` differ for non-abelian fusion.
-@noinline function _reduction_error(op, ::GradedArray)
+function Base.mapreduce(f, op, a::GradedArray; kwargs...)
     return error(
-        "`$op` is not defined for a `GradedArray`: reduce explicitly over `Array(a)` for the " *
-            "dense array, or over `matricize(a)` for the fused matrix (these differ for non-abelian " *
-            "fusion)."
+        "Elementwise reductions are not defined for a `GradedArray`: reduce explicitly over " *
+            "`Array(a)` for the dense array, or over `matricize(a)` for the fused matrix (these " *
+            "differ for non-abelian fusion)."
     )
-end
-for op in (:sum, :maximum, :minimum, :extrema)
-    @eval begin
-        Base.$op(a::GradedArray; kwargs...) = _reduction_error($op, a)
-        Base.$op(f, a::GradedArray; kwargs...) = _reduction_error($op, a)
-    end
 end
 
 # Not through `similar` with flat axes, which would lose the codomain/domain split.
@@ -738,7 +728,7 @@ function allocate_graded(
     else
         fuseaxes(S, axes_domain)
     end
-    m = FusedGradedMatrix{T}(undef, coupled_codomain, coupled_domain)
+    m = similar(matricize(a1), T, coupled_codomain, coupled_domain)
     return GradedArray(m, axes_codomain, axes_domain)
 end
 
