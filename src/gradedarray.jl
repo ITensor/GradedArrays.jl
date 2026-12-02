@@ -820,16 +820,16 @@ end
 # Unlike the generic method this skips the `zero!`, since every consumer overwrites the
 # destination in full.
 function TensorAlgebra.allocate_output(
-        ::typeof(TensorAlgebra.contractpermalign),
+        ::typeof(TensorAlgebra.contractpermopalign),
         perm_dest_codomain, perm_dest_domain,
-        a1::GradedArray, perm1_codomain, perm1_domain,
-        a2::GradedArray, perm2_codomain, perm2_domain
+        op1, a1::GradedArray, perm1_codomain, perm1_domain,
+        op2, a2::GradedArray, perm2_codomain, perm2_domain
     )
     axes_codomain, axes_domain = TensorAlgebra.output_axes(
-        TensorAlgebra.contractpermalign,
+        TensorAlgebra.contractpermopalign,
         perm_dest_codomain, perm_dest_domain,
-        a1, perm1_codomain, perm1_domain,
-        a2, perm2_codomain, perm2_domain
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain
     )
     T = Base.promote_op(LinearAlgebra.matprod, eltype(a1), eltype(a2))
     return allocate_graded(T, a1, a2, axes_codomain, axes_domain)
