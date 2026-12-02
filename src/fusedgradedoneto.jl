@@ -24,7 +24,7 @@ struct FusedGradedOneTo{S <: Sector, I <: TKS.Sector} <: AbstractGradedOneTo{S}
 end
 function TensorAlgebra.check_input(
         ::Type{FusedGradedOneTo}, tensorkit_sectors::Vector{<:TKS.Sector},
-        datalengths::Vector{Int}
+        datalengths::Vector{Int}, isdual::Bool
     )
     length(tensorkit_sectors) == length(datalengths) ||
         throw(ArgumentError("sectors and datalengths must have the same length"))
@@ -39,7 +39,7 @@ end
 function FusedGradedOneTo(
         tensorkit_sectors::Vector{I}, datalengths::Vector{Int}, isdual::Bool
     ) where {I <: TKS.Sector}
-    check_input(FusedGradedOneTo, tensorkit_sectors, datalengths)
+    check_input(FusedGradedOneTo, tensorkit_sectors, datalengths, isdual)
     return unchecked_fusedgradedoneto(
         FusedGradedOneToData(tensorkit_sectors, datalengths), isdual
     )
