@@ -18,6 +18,15 @@ end
 function MAK.findtruncated(v::GPUFusedGradedVector, strategy::MAK.TruncationByError)
     return MAK.findtruncated(adapt(Array, v), strategy)
 end
+function MAK.findtruncated(v::GPUFusedGradedVector, strategy::MAK.TruncationByValue)
+    return MAK.findtruncated(adapt(Array, v), strategy)
+end
+function MAK.findtruncated_svd(v::GPUFusedGradedVector, strategy::MAK.TruncationByValue)
+    return MAK.findtruncated_svd(adapt(Array, v), strategy)
+end
+function MAK.findtruncated(v::GPUFusedGradedVector, strategy::MAK.TruncationByFilter)
+    return MAK.findtruncated(adapt(Array, v), strategy)
+end
 
 # TensorKit's GPU extension has no `add_transform_kernel!` for a `DiagonalTensorMap` source, so a
 # device diagonal is densified, keeping its buffer type, before TensorKit permutes it.
