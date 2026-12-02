@@ -825,12 +825,6 @@ function TensorAlgebra.allocate_output(
         a1::GradedArray, perm1_codomain, perm1_domain,
         a2::GradedArray, perm2_codomain, perm2_domain
     )
-    check_input(
-        TensorAlgebra.contractpermalign,
-        perm_dest_codomain, perm_dest_domain,
-        a1, perm1_codomain, perm1_domain,
-        a2, perm2_codomain, perm2_domain
-    )
     axes_codomain, axes_domain = TensorAlgebra.output_axes(
         TensorAlgebra.contractpermalign,
         perm_dest_codomain, perm_dest_domain,
