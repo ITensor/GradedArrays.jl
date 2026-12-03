@@ -221,6 +221,20 @@ end
     end
 end
 
+@testset "lazy conj of a fermionic UniqueSectorArray" begin
+    with_scalar_indexing() do
+        # Reversing two odd legs gives a -1 phase, which elementwise `conj` of the data would miss.
+        sa = UniqueSectorArray(fill(3.0, 1, 1), (fP1, fP1))
+        c = TensorAlgebra.conjed(sa)
+        @test sum(c) ≈ sum(conj(sa)) ≈ -3.0
+        @test maximum(abs, c) ≈ 3.0
+        c = TensorAlgebra.conjed(copy(sa))
+        @test fill!(c, 2.0) === c
+        @test copy(c)[1, 1] ≈ 2.0
+        @test parent(c)[1, 1] ≈ -2.0
+    end
+end
+
 # `conj` is routed through `conj.`, so a direct `conj.(a) == conj(a)` check is vacuous. The
 # single-operand fermionic sign is pinned by the hand-computed values in the testset above;
 # these tests cover what broadcasting adds: composing conj in larger expressions, the graded

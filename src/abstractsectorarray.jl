@@ -115,6 +115,18 @@ function Base.fill!(a::AbstractSectorArray, v)
     return a
 end
 
+# `conj` of a fermionic sector array carries a leg-reversal sign, so a lazy conjugate is not the
+# elementwise `conj` of its parent's data. Reduce over the materialized conjugate, and write through
+# `copyto!`, which applies the sign.
+function Base.mapreduce(
+        f, op, a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}; kwargs...
+    )
+    return mapreduce(f, op, copy(a); kwargs...)
+end
+function Base.fill!(a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}, v)
+    return copyto!(a, fill!(copy(a), v))
+end
+
 # ========================  matrix operations live on the matrix storage types  ========================
 # Otherwise these fall through to the generic `AbstractArray` methods, which scalar-index into a
 # dense result. `FusedSectorMatrix` defines its own, more specific methods.

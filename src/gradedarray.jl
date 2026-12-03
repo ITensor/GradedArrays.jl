@@ -377,6 +377,10 @@ function LinearAlgebra.lmul!(α::Number, fa::GradedArray)
 end
 LinearAlgebra.norm(fa::GradedArray, p::Real = 2) = LinearAlgebra.norm(matricize(fa), p)
 Base.fill!(fa::GradedArray, v) = (fill!(matricize(fa), v); fa)
+# A fermionic `conj` carries a leg-reversal sign, so write through `copyto!`, which applies it.
+function Base.fill!(a::TA.ConjArray{<:Any, <:Any, <:GradedArray}, v)
+    return copyto!(a, fill!(copy(a), v))
+end
 Base.iszero(fa::GradedArray) = iszero(matricize(fa))
 
 # ============================  reductions  ============================
