@@ -115,16 +115,21 @@ function Base.fill!(a::AbstractSectorArray, v)
     return a
 end
 
-# `conj` of a fermionic sector array carries a leg-reversal sign, so a lazy conjugate is not the
-# elementwise `conj` of its parent's data. Reduce over the materialized conjugate, and write through
-# `copyto!`, which applies the sign.
+# With fermionic braiding, `conj` carries a leg-reversal sign, so a lazy conjugate is not the
+# elementwise `conj` of its parent's data. Then reduce over the materialized conjugate, and write
+# through `copyto!`, which applies the sign.
 function Base.mapreduce(
         f, op, a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}; kwargs...
     )
-    return mapreduce(f, op, copy(a); kwargs...)
+    TKS.BraidingStyle(sectortype(parent(a))) isa TKS.Fermionic &&
+        return mapreduce(f, op, copy(a); kwargs...)
+    return mapreduce(f ∘ conj, op, parent(a); kwargs...)
 end
 function Base.fill!(a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}, v)
-    return copyto!(a, fill!(copy(a), v))
+    TKS.BraidingStyle(sectortype(parent(a))) isa TKS.Fermionic &&
+        return copyto!(a, fill!(copy(a), v))
+    fill!(parent(a), conj(v))
+    return a
 end
 
 # ========================  matrix operations live on the matrix storage types  ========================

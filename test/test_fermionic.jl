@@ -232,6 +232,14 @@ end
         @test fill!(c, 2.0) === c
         @test copy(c)[1, 1] ≈ 2.0
         @test parent(c)[1, 1] ≈ -2.0
+
+        # Bosonic sectors carry no sign, so this goes through the parent elementwise.
+        su = UniqueSectorArray(fill(1.0 + 2.0im, 1, 1), (U1(1), U1(1)))
+        c = TensorAlgebra.conjed(su)
+        @test sum(c) ≈ sum(conj(su)) ≈ 1.0 - 2.0im
+        c = TensorAlgebra.conjed(copy(su))
+        @test fill!(c, 2.0im) === c
+        @test parent(c)[1, 1] ≈ -2.0im
     end
 end
 
