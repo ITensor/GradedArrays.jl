@@ -226,6 +226,13 @@ function TensorAlgebra.allocate_output(
         ::typeof(TA.bipermutedimsconjscale), isconj::Bool, src::FusedGradedVector,
         perm_codomain, perm_domain, α
     )
+    (!isconj && perm_codomain == (1,) && perm_domain == ()) || throw(
+        ArgumentError(
+            "a fused graded vector permute can only be the identity copy (`isconj = false`, " *
+                "`perm_codomain = (1,)`, `perm_domain = ()`); got `isconj = $isconj`, " *
+                "`perm_codomain = $perm_codomain`, `perm_domain = $perm_domain`"
+        )
+    )
     return similar(src, Base.promote_op(*, typeof(α), eltype(src)))
 end
 
