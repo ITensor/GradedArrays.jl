@@ -81,10 +81,15 @@ end
 # ---- matricize ----
 
 # A diagonal is already its own `{1,1}` matricization.
+function TensorAlgebra.matricizeconjview(
+        isconj::Bool, d::FusedGradedDiagonal, perm_codomain, perm_domain
+    )
+    return d
+end
 function TensorAlgebra.matricizeopview(
         op, d::FusedGradedDiagonal, perm_codomain, perm_domain
     )
-    return d
+    return TensorAlgebra.matricizeconjview(TA.isopconj(op), d, perm_codomain, perm_domain)
 end
 
 # With explicit axes the result is a dense `FusedGradedMatrix`, as `similar(::Diagonal, T, dims)`
@@ -104,17 +109,22 @@ function Base.similar(
     return similar(parent(a), T)
 end
 
-function TensorAlgebra.matricizeopcopy(
-        op, d::FusedGradedDiagonal, perm_codomain, perm_domain
+function TensorAlgebra.matricizeconjcopy(
+        isconj::Bool, d::FusedGradedDiagonal, perm_codomain, perm_domain
     )
     length(perm_codomain) == 1 || throw(
         ArgumentError(
             "a matrix-level fused array matricizes only with a single codomain leg"
         )
     )
-    op === identity && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain) &&
+    !isconj && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain) &&
         return FusedGradedDiagonal(copy(MAK.diagview(d)))
-    return TensorAlgebra.permutedimsop(op, d, perm_codomain, perm_domain)
+    return TensorAlgebra.permutedimsconj(isconj, d, perm_codomain, perm_domain)
+end
+function TensorAlgebra.matricizeopcopy(
+        op, d::FusedGradedDiagonal, perm_codomain, perm_domain
+    )
+    return TensorAlgebra.matricizeconjcopy(TA.isopconj(op), d, perm_codomain, perm_domain)
 end
 
 function allocate_output(

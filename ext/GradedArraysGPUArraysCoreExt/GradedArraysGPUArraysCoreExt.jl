@@ -21,20 +21,23 @@ end
 
 # TensorKit's GPU extension has no `add_transform_kernel!` for a `DiagonalTensorMap` source, so a
 # device diagonal is densified, keeping its buffer type, before TensorKit permutes it.
+function TensorAlgebra.bipermutedimsconjadd!(
+        y::GradedArray{<:Any, <:Any, <:Any, <:Any, <:Any, <:FusedGradedMatrix}, isconj::Bool,
+        x::GradedArray{<:Any, <:Any, <:Any, <:Any, <:Any, <:GPUFusedGradedDiagonal},
+        perm_codomain, perm_domain, α::Number, β::Number
+    )
+    x_dense = GradedArray(FusedGradedMatrix(matricize(x)), axes_codomain(x), axes_domain(x))
+    return TensorAlgebra.bipermutedimsconjadd!(
+        y, isconj, x_dense, perm_codomain, perm_domain, α, β
+    )
+end
 function TensorAlgebra.bipermutedimsopadd!(
         y::GradedArray{<:Any, <:Any, <:Any, <:Any, <:Any, <:FusedGradedMatrix}, op,
         x::GradedArray{<:Any, <:Any, <:Any, <:Any, <:Any, <:GPUFusedGradedDiagonal},
         perm_codomain, perm_domain, α::Number, β::Number
     )
-    x_dense = GradedArray(FusedGradedMatrix(matricize(x)), axes_codomain(x), axes_domain(x))
-    return TensorAlgebra.bipermutedimsopadd!(
-        y,
-        op,
-        x_dense,
-        perm_codomain,
-        perm_domain,
-        α,
-        β
+    return TensorAlgebra.bipermutedimsconjadd!(
+        y, TensorAlgebra.isopconj(op), x, perm_codomain, perm_domain, α, β
     )
 end
 

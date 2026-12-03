@@ -130,7 +130,7 @@ function Base.permutedims(x::UniqueSectorArray, perm)
     return permutedims!(similar(x, new_axes), x, perm)
 end
 function Base.permutedims!(y::UniqueSectorArray, x::UniqueSectorArray, perm)
-    TensorAlgebra.permutedimsopadd!(y, identity, x, perm, true, false)
+    TensorAlgebra.permutedimsconjadd!(y, false, x, perm, true, false)
     return y
 end
 
@@ -144,8 +144,8 @@ function Base.conj(a::UniqueSectorArray{T, S, N, NC, ND}) where {T, S, N, NC, ND
         a.sectors_codomain, map(!, a.isduals_codomain),
         a.sectors_domain, map(!, a.isduals_domain)
     )
-    TensorAlgebra.bipermutedimsopadd!(
-        dest, conj, a, ntuple(identity, Val(NC)), ntuple(i -> NC + i, Val(ND)), true, false
+    TensorAlgebra.bipermutedimsconjadd!(
+        dest, true, a, ntuple(identity, Val(NC)), ntuple(i -> NC + i, Val(ND)), true, false
     )
     return dest
 end
