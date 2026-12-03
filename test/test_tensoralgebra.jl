@@ -685,16 +685,19 @@ end
 # `check_input` for a fused permute admits the identity copy and the adjoint. The adjoint
 # exchanges the stored codomain/domain axes, so a non-square operand needs a destination with
 # swapped axes rather than a `similar` of itself.
-@testset "fused graded matrix adjoint permute (eltype=$elt)" for elt in
-    (Float64, ComplexF64)
+@testset "fused graded matrix adjoint permute (eltype=$elt, arraytype=$arrayt)" for elt in
+    (Float64, ComplexF64), arrayt in arraytypes
+
+    dev = adapt(arrayt)
     g = gradedrange([U1(0) => 2, U1(1) => 3])
     h = gradedrange([U1(0) => 1, U1(1) => 2, U1(2) => 4])
 
     for a in (randn(elt, (g, dual(g))), randn(elt, (g, g, dual(h))))
-        m = matricize(a)
+        m = matricize(dev(a))
         @test size(m, 1) != size(m, 2) # the case a square-only allocation would miss
         # `similar` of the adjoint allocates over the adjoint's own axes.
         @test axes(similar(m')) == axes(m')
+        @test parent(similar(m')) isa arrayt
         adj = TensorAlgebra.permutedimsop(conj, m, (2,), (1,))
         @test axes(adj) == axes(m')
         @test Array(adj) ≈ Array(m')
@@ -704,10 +707,11 @@ end
 
     # A diagonal is square, and its adjoint stays diagonal rather than densifying: `similar`
     # follows the parent's structure, which is what the allocation above relies on.
-    d = fusedgradeddiagonal([U1(0) => randn(elt, 2), U1(1) => randn(elt, 3)])
+    d = dev(fusedgradeddiagonal([U1(0) => randn(elt, 2), U1(1) => randn(elt, 3)]))
     @test similar(d') isa typeof(d)
     @test axes(similar(d')) == axes(d')
     @test similar(d', ComplexF64) isa FusedGradedDiagonal
+    @test similar(d', ComplexF64).diag.buffer isa arrayt
     dadj = TensorAlgebra.permutedimsop(conj, d, (2,), (1,))
     @test dadj isa typeof(d)
     @test Array(dadj) ≈ Array(d')
@@ -715,8 +719,10 @@ end
     # With explicit axes, `similar` of a diagonal or of its adjoint is dense over those axes.
     ax, hx = axis_codomain(d), GradedArrays.FusedGradedOneTo(h)
     @test similar(d, ComplexF64, ax, hx) isa FusedGradedMatrix{ComplexF64}
+    @test similar(d, ComplexF64, ax, hx).buffer isa arrayt
     @test axes(similar(d, elt, ax, hx)) == (ax, dual(hx))
     @test similar(d', ComplexF64, ax, ax) isa FusedGradedMatrix{ComplexF64}
+    @test similar(d', ComplexF64, ax, ax).buffer isa arrayt
 end
 
 @testset "hasbipartition" begin
