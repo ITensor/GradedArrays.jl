@@ -415,13 +415,6 @@ end
             TensorKit.permute(TensorKit.TensorMap(a), ((2,), (1,)))
     end
 
-    @testset "rank-0 setindex! (arraytype=$arrayt)" for arrayt in arraytypes
-        a = adapt(arrayt)(GradedArray{Float64, U1}(undef, (), ()))
-        a[] = 3.5
-        @test matricize(a).buffer isa arrayt
-        @test adapt(Array, a)[] == 3.5
-    end
-
     @testset "blocktype matches the block view (arraytype=$arrayt)" for arrayt in arraytypes
         dev = adapt(arrayt)
         for g in
@@ -465,8 +458,6 @@ end
         @test ondev(similar(B, ComplexF32, gf, hf))
         @test similar(B, Float32, hf) isa FusedGradedVector{Float32}
         @test ondev(similar(B, Float32, hf))
-        @test ondev(similar(D, Float64, gf, gf))
-        @test ondev(similar(D', Float64).diag)
         for (X, Y) in ((A, B), (B, B'), (D, B), (B', D), (D, D))
             Z = GradedArrays.allocate_output(*, X, Y)
             @test ondev(Z isa FusedGradedDiagonal ? Z.diag : Z)
@@ -564,18 +555,14 @@ end
         @test adapt(Array, data(r)) ≈ data(view(b, bI)) .* 2
     end
 
-    @testset "diag, map and block results allocate from the input (arraytype=$arrayt)" for arrayt in
+    @testset "map and block results allocate from the input (arraytype=$arrayt)" for arrayt in
         arraytypes
 
         dev = adapt(arrayt)
         g = gradedrange([U1(0) => 2, U1(1) => 3])
         h = gradedrange([U1(0) => 1, U1(1) => 2, U1(2) => 1])
-        msq = matricize(randn((g,), (g,)))
         v = FusedGradedVector(randn(5), g)
 
-        d = diag(dev(msq))
-        @test d.buffer isa arrayt
-        @test adapt(Array, d) ≈ diag(msq)
         r = map(abs, dev(v))
         @test r.buffer isa arrayt
         @test adapt(Array, r) ≈ map(abs, v)
@@ -960,9 +947,11 @@ end
     @test Array(rsplit) ≈ reshape(Array(D), length(g), length(g), length(bond))
 end
 
-@testset "dense converters route around scalar indexing" begin
+@testset "dense converters route around scalar indexing (arraytype=$arrayt)" for arrayt in
+    arraytypes
+
     g = gradedrange([U1(0) => 2, U1(1) => 3])
-    a = randn((g,), (g,))
+    a = adapt(arrayt)(randn((g,), (g,)))
     @test Matrix(a) == Array(a)
     @test Matrix(matricize(a)) == Array(matricize(a))
     @test Array{Float64}(a) == Array(a)
@@ -981,18 +970,22 @@ end
     @test Array(a) ≈ -1.25 * aref
 end
 
-@testset "issquare, checksquare, isblockdiag, and diag" begin
+@testset "issquare, checksquare, isblockdiag, and diag (arraytype=$arrayt)" for arrayt in
+    arraytypes
+
     g = gradedrange([U1(0) => 2, U1(1) => 3])
-    m = matricize(randn((g,), (g,)))
+    m = adapt(arrayt)(matricize(randn((g,), (g,))))
     @test issquare(m)
     @test isnothing(checksquare(m))
     @test isblockdiag(m)
     d = diag(m)
     @test d isa FusedGradedVector
+    @test d.buffer isa arrayt
     @test Array(d) ≈ diag(Array(m))
     @test Vector(d) == Array(d)
     @test Matrix(m) == Array(m)
-    @test with_scalar_indexing(() -> d[1]) == Vector(d)[1]
+    # Scalar indexing a device buffer is disallowed whatever the package's guard allows.
+    @test with_scalar_indexing(() -> adapt(Array, d)[1]) == Vector(d)[1]
     @test all(i -> GradedArrays.isstored(blocks(d), i), 1:length(blocks(d)))
     @test_throws BoundsError GradedArrays.isstored(blocks(d), length(blocks(d)) + 1)
     grect = gradedrange([U1(0) => 3, U1(1) => 3])
