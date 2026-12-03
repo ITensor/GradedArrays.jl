@@ -13,6 +13,8 @@ using TensorAlgebra: TensorAlgebra, fill_map, matricize, ones_map, rand_map, ran
 using TensorKitSectors: TensorKitSectors as TKS
 using Test: @test, @test_throws, @testset
 
+include("setup.jl")
+
 @testset "GradedArray (graded array)" begin
     # Helper: build U1 axes
     g1 = gradedrange([U1(0) => 2, U1(1) => 3])
@@ -231,10 +233,10 @@ using Test: @test, @test_throws, @testset
         @test 2 .* a isa GradedArray
     end
 
-    @testset "rank-0 (scalar) array" begin
+    @testset "rank-0 (scalar) array (arraytype=$arrayt)" for arrayt in arraytypes
         # A rank-0 graded array holds a single trivial-sector value. `S` can't be
         # inferred from the empty axes, so the undef constructor takes it explicitly.
-        a = GradedArray{Float64, U1}(undef, (), ())
+        a = adapt(arrayt)(GradedArray{Float64, U1}(undef, (), ()))
         @test ndims(a) == 0
         @test size(a) == ()
         @test axes(a) == ()
@@ -244,15 +246,17 @@ using Test: @test, @test_throws, @testset
         # `a[]` is allowed (one element, no coordinates), unlike higher-rank scalar
         # indexing.
         a[] = 3.5
-        @test a[] == 3.5
+        @test matricize(a).buffer isa arrayt
+        @test adapt(Array, a)[] == 3.5
         # TODO: `view(a, Block())` on a rank-0 `GradedArray` is not yet supported (the rank-0 block
         # view hits an undefined `FusionMap` path); tracked as a parity follow-up.
 
         # `similar` with empty axes builds a rank-0 graded array carrying the
         # prototype's sector type, even from a higher-rank prototype.
-        s = similar(zeros(Float64, g1, g2), ComplexF64, ())
+        s = similar(adapt(arrayt)(zeros(Float64, g1, g2)), ComplexF64, ())
         @test s isa GradedArray{ComplexF64, <:Any, 0}
         @test sectortype(s) === U1
+        @test matricize(s).buffer isa arrayt
     end
 
     @testset "Dual axes" begin

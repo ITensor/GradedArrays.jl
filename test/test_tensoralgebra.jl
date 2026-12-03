@@ -14,6 +14,8 @@ using TensorAlgebra: TensorAlgebra, contract, contractalign, has_bipartition,
     linearbroadcasted, matricize, unmatricize
 using Test: @test, @test_throws, @testset
 
+include("setup.jl")
+
 @testset "UniqueSectorArray linear broadcasting" begin
     s = UniqueSectorArray(randn!(Matrix{ComplexF64}(undef, 2, 2)), (U1(0), dual(U1(0))))
     t = UniqueSectorArray(randn!(Matrix{ComplexF64}(undef, 2, 2)), (U1(0), dual(U1(0))))
@@ -429,20 +431,27 @@ end
     @test data(s[Block(2, 2)]) == [6.0 1.0; 1.0 7.0]
 end
 
-@testset "FusedGradedMatrix linear broadcasting" begin
-    m = fusedgradedmatrix([U1(0), U1(1)] .=> [[1.0 2.0; 3.0 4.0], [5.0 0.0; 0.0 6.0]])
-    n = fusedgradedmatrix([U1(0), U1(1)] .=> [ones(2, 2), ones(2, 2)])
+@testset "FusedGradedMatrix linear broadcasting (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
+    m = dev(fusedgradedmatrix([U1(0), U1(1)] .=> [[1.0 2.0; 3.0 4.0], [5.0 0.0; 0.0 6.0]]))
+    n = dev(fusedgradedmatrix([U1(0), U1(1)] .=> [ones(2, 2), ones(2, 2)]))
 
     s = m .+ n
+    @test s.buffer isa arrayt
+    s = adapt(Array, s)
     @test data(s[Block(1, 1)]) == [2.0 3.0; 4.0 5.0]
     @test data(s[Block(2, 2)]) == [6.0 1.0; 1.0 7.0]
 
     p = 3 .* m
+    @test p.buffer isa arrayt
+    p = adapt(Array, p)
     @test data(p[Block(1, 1)]) == [3.0 6.0; 9.0 12.0]
     @test data(p[Block(2, 2)]) == [15.0 0.0; 0.0 18.0]
 
     c = similar(m, Float64)
     c .= 3 .* m .+ 2 .* n
+    @test c.buffer isa arrayt
+    c = adapt(Array, c)
     @test data(c[Block(1, 1)]) == [5.0 8.0; 11.0 14.0]
     @test data(c[Block(2, 2)]) == [17.0 2.0; 2.0 20.0]
 
@@ -674,16 +683,19 @@ end
 # `check_input` for a fused permute admits the identity copy and the adjoint. The adjoint
 # exchanges the stored codomain/domain axes, so a non-square operand needs a destination with
 # swapped axes rather than a `similar` of itself.
-@testset "fused graded matrix adjoint permute (eltype=$elt)" for elt in
-    (Float64, ComplexF64)
+@testset "fused graded matrix adjoint permute (eltype=$elt, arraytype=$arrayt)" for elt in
+    (Float64, ComplexF64), arrayt in arraytypes
+
+    dev = adapt(arrayt)
     g = gradedrange([U1(0) => 2, U1(1) => 3])
     h = gradedrange([U1(0) => 1, U1(1) => 2, U1(2) => 4])
 
     for a in (randn(elt, (g, dual(g))), randn(elt, (g, g, dual(h))))
-        m = matricize(a)
+        m = matricize(dev(a))
         @test size(m, 1) != size(m, 2) # the case a square-only allocation would miss
         # `similar` of the adjoint allocates over the adjoint's own axes.
         @test axes(similar(m')) == axes(m')
+        @test parent(similar(m')) isa arrayt
         adj = TensorAlgebra.permutedimsop(conj, m, (2,), (1,))
         @test axes(adj) == axes(m')
         @test Array(adj) ≈ Array(m')
@@ -693,10 +705,11 @@ end
 
     # A diagonal is square, and its adjoint stays diagonal rather than densifying: `similar`
     # follows the parent's structure, which is what the allocation above relies on.
-    d = fusedgradeddiagonal([U1(0) => randn(elt, 2), U1(1) => randn(elt, 3)])
+    d = dev(fusedgradeddiagonal([U1(0) => randn(elt, 2), U1(1) => randn(elt, 3)]))
     @test similar(d') isa typeof(d)
     @test axes(similar(d')) == axes(d')
     @test similar(d', ComplexF64) isa FusedGradedDiagonal
+    @test similar(d', ComplexF64).diag.buffer isa arrayt
     dadj = TensorAlgebra.permutedimsop(conj, d, (2,), (1,))
     @test dadj isa typeof(d)
     @test Array(dadj) ≈ Array(d')
@@ -704,8 +717,10 @@ end
     # With explicit axes, `similar` of a diagonal or of its adjoint is dense over those axes.
     ax, hx = axis_codomain(d), GradedArrays.FusedGradedOneTo(h)
     @test similar(d, ComplexF64, ax, hx) isa FusedGradedMatrix{ComplexF64}
+    @test similar(d, ComplexF64, ax, hx).buffer isa arrayt
     @test axes(similar(d, elt, ax, hx)) == (ax, dual(hx))
     @test similar(d', ComplexF64, ax, ax) isa FusedGradedMatrix{ComplexF64}
+    @test similar(d', ComplexF64, ax, ax).buffer isa arrayt
 end
 
 @testset "has_bipartition" begin
