@@ -743,6 +743,91 @@ function contractpermopadd_layout!(
         op2, a2, perm2_codomain, perm2_domain,
         α, β
     )
+    (; swap, contracted1, contracted2) = matricized_contract_layout(
+        a_dest, invperm_codomain, invperm_domain,
+        op1, a1, biperm1_codomain, biperm1_domain,
+        op2, a2, biperm2_codomain, biperm2_domain
+    )
+    if swap
+        contractpermopadd_layout!(
+            a_dest, invperm_domain, invperm_codomain,
+            op2, a2, biperm2_domain, contracted2,
+            op1, a1, contracted1, biperm1_codomain,
+            α, β
+        )
+    else
+        contractpermopadd_layout!(
+            a_dest, invperm_codomain, invperm_domain,
+            op1, a1, biperm1_codomain, contracted1,
+            op2, a2, contracted2, biperm2_domain,
+            α, β
+        )
+    end
+    return a_dest
+end
+
+# The layout of a matricized contraction that copies the fewest elements. With `swap` the
+# product is `a2 * a1` instead of `a1 * a2`, and `contracted1` and `contracted2` are the
+# contracted legs of `a1` and `a2`, both in `a1`'s or both in `a2`'s storage order.
+function matricized_contract_layout(
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        op1, a1, open1, contracted1,
+        op2, a2, contracted2, open2
+    )
+    p = TupleTools.sortperm(contracted2)
+    contracted1_alt = map(i -> contracted1[i], p)
+    contracted2_alt = map(i -> contracted2[i], p)
+    # `a1 * a2` with the contracted legs in `a1`'s and then in `a2`'s order, followed by `a2 * a1`
+    # likewise.
+    splits1 = (
+        (open1, contracted1), (open1, contracted1_alt),
+        (contracted1, open1), (contracted1_alt, open1),
+    )
+    splits2 = (
+        (contracted2, open2), (contracted2_alt, open2),
+        (open2, contracted2), (open2, contracted2_alt),
+    )
+    split_dest = (perm_dest_codomain, perm_dest_domain)
+    split_dest_swapped = (perm_dest_domain, perm_dest_codomain)
+    splits_dest = (split_dest, split_dest, split_dest_swapped, split_dest_swapped)
+    costs = map(splits1, splits2, splits_dest) do split1, split2, split_dest
+        return cost(TensorAlgebra.matricizeop, op1, a1, split1...) +
+            cost(TensorAlgebra.matricizeop, op2, a2, split2...) +
+            cost(TensorAlgebra.unmatricizeadd!, a_dest, split_dest...)
+    end
+    i = argmin(costs)
+    return (;
+        swap = i > 2,
+        contracted1 = isodd(i) ? contracted1 : contracted1_alt,
+        contracted2 = isodd(i) ? contracted2 : contracted2_alt,
+    )
+end
+
+# The number of elements copied to matricize `a`, or to write the destination, through one split.
+function cost(
+        ::typeof(TensorAlgebra.matricizeop), op, a, perm_codomain, perm_domain
+    )
+    TensorAlgebra.is_output_view(
+        TensorAlgebra.matricizeop, op, a, perm_codomain, perm_domain
+    ) && return 0
+    return length(a)
+end
+function cost(
+        ::typeof(TensorAlgebra.unmatricizeadd!), a_dest, perm_codomain, perm_domain
+    )
+    TensorAlgebra.is_output_view(
+        TensorAlgebra.matricizeop, identity, a_dest, perm_codomain, perm_domain
+    ) && return 0
+    return length(a_dest)
+end
+
+# One storage layout of the graded contraction, with `a1` and `a2` the left and right factor.
+function contractpermopadd_layout!(
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        α, β
+    )
     # The twist goes on the factor TensorKit's `blas_contract!` would pick: the one that has to be
     # copied anyway if only one does, otherwise the smaller, so it never forces an extra copy.
     twist1 = twist2 = false
@@ -820,10 +905,11 @@ end
 # Unlike the generic method this skips the `zero!`, since every consumer overwrites the
 # destination in full.
 function TensorAlgebra.allocate_output(
-        ::typeof(TensorAlgebra.contractpermopalign),
+        ::typeof(TensorAlgebra.contractpermopscalealign),
         perm_dest_codomain, perm_dest_domain,
         op1, a1::GradedArray, perm1_codomain, perm1_domain,
-        op2, a2::GradedArray, perm2_codomain, perm2_domain
+        op2, a2::GradedArray, perm2_codomain, perm2_domain,
+        α
     )
     axes_codomain, axes_domain = TensorAlgebra.output_axes(
         TensorAlgebra.contractpermopalign,
@@ -831,7 +917,9 @@ function TensorAlgebra.allocate_output(
         op1, a1, perm1_codomain, perm1_domain,
         op2, a2, perm2_codomain, perm2_domain
     )
-    T = Base.promote_op(LinearAlgebra.matprod, eltype(a1), eltype(a2))
+    T = Base.promote_op(
+        *, typeof(α), Base.promote_op(LinearAlgebra.matprod, eltype(a1), eltype(a2))
+    )
     return allocate_graded(T, a1, a2, axes_codomain, axes_domain)
 end
 
