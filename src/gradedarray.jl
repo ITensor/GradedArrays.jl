@@ -379,7 +379,7 @@ LinearAlgebra.norm(fa::GradedArray, p::Real = 2) = LinearAlgebra.norm(matricize(
 Base.fill!(fa::GradedArray, v) = (fill!(matricize(fa), v); fa)
 # A fermionic `conj` carries a leg-reversal sign, so write through `copyto!`, which applies it.
 function Base.fill!(a::TA.ConjArray{<:Any, <:Any, <:GradedArray}, v)
-    TKS.BraidingStyle(sectortype(parent(a))) isa TKS.Fermionic &&
+    TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic &&
         return copyto!(a, fill!(copy(a), v))
     fill!(parent(a), conj(v))
     return a

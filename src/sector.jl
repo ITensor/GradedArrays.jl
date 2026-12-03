@@ -53,6 +53,7 @@ Sector(c::TKS.Sector) = TensorKitSector(c)
 
 sectortype(x) = sectortype(typeof(x))
 sectortype(S::Type{<:Sector}) = S
+sectortype(::Type{<:TA.ConjArray{<:Any, <:Any, P}}) where {P} = sectortype(P)
 # Otherwise `sectortype(x)` recurses forever once it reaches `DataType`. The tuple is required by
 # `showerror`.
 sectortype(T::Type) = throw(MethodError(sectortype, (T,)))

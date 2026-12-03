@@ -121,12 +121,12 @@ end
 function Base.mapreduce(
         f, op, a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}; kwargs...
     )
-    TKS.BraidingStyle(sectortype(parent(a))) isa TKS.Fermionic &&
+    TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic &&
         return mapreduce(f, op, copy(a); kwargs...)
     return mapreduce(f ∘ conj, op, parent(a); kwargs...)
 end
 function Base.fill!(a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}, v)
-    TKS.BraidingStyle(sectortype(parent(a))) isa TKS.Fermionic &&
+    TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic &&
         return copyto!(a, fill!(copy(a), v))
     fill!(parent(a), conj(v))
     return a
