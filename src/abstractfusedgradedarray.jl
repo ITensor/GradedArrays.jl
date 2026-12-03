@@ -480,26 +480,6 @@ function TensorAlgebra.check_input(
     return check_input(mul!, A, A, B, true, false)
 end
 
-# Only an identity copy or an adjoint keeps the first axis non-dual, which fused storage requires.
-function TensorAlgebra.check_input(
-        ::typeof(bipermutedimsconjadd!), dest, isconj::Bool,
-        src::AbstractFusedGradedMatrix, perm_codomain, perm_domain
-    )
-    perm = (perm_codomain..., perm_domain...)
-    ((!isconj && perm == (1, 2)) || (isconj && perm == (2, 1))) || throw(
-        ArgumentError(
-            "a fused graded matrix permute-add allows only an identity copy (`isconj = false`, " *
-                "permutation `(1, 2)`) or an adjoint (`isconj = true`, permutation `(2, 1)`); " *
-                "got `isconj = $isconj`, permutation `$perm`"
-        )
-    )
-    return invoke(
-        check_input,
-        Tuple{typeof(bipermutedimsconjadd!), Any, Bool, Any, Any, Any},
-        bipermutedimsconjadd!, dest, isconj, src, perm_codomain, perm_domain
-    )
-end
-
 function TensorAlgebra.allocate_output(
         ::typeof(TA.bipermutedimsconjscale), isconj::Bool, src::AbstractFusedGradedMatrix,
         perm_codomain, perm_domain, α
@@ -507,26 +487,6 @@ function TensorAlgebra.allocate_output(
     T = Base.promote_op(*, typeof(α), eltype(src))
     perm_codomain == (1,) && return similar(src, T)
     return similar(src', T)
-end
-
-# Only the identity copy is valid: `conj` would dualize the axis.
-function TensorAlgebra.check_input(
-        ::typeof(bipermutedimsconjadd!), dest, isconj::Bool,
-        src::AbstractFusedGradedVector, perm_codomain, perm_domain
-    )
-    perm = (perm_codomain..., perm_domain...)
-    (!isconj && perm == (1,)) || throw(
-        ArgumentError(
-            "a fused graded vector permute-add allows only the identity copy " *
-                "(`isconj = false`, permutation `(1,)`); got `isconj = $isconj`, " *
-                "permutation `$perm`"
-        )
-    )
-    return invoke(
-        check_input,
-        Tuple{typeof(bipermutedimsconjadd!), Any, Bool, Any, Any, Any},
-        bipermutedimsconjadd!, dest, isconj, src, perm_codomain, perm_domain
-    )
 end
 
 # Through `permutedimsconj`, so the permute allocates with `allocate_output` rather than going
