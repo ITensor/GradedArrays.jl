@@ -339,8 +339,10 @@ function _to_blockarray(a::AbstractFusedGradedArray{T, <:Any, N}) where {T, N}
     end
     for bI in eachblockstoredindex(a)
         blk = view(a, bI)
+        # A device block can be a lazy wrapper, such as the `Diagonal` of an adjoint, that
+        # `collect` reads element by element, so it is moved to the host first.
         blockmat[CartesianIndex(Int.(Tuple(bI)))] =
-            kron_nd(collect(data(blk)), Array(structure(blk)))
+            kron_nd(collect(adapt(Array, data(blk))), Array(structure(blk)))
     end
     return mortar(blockmat)
 end
