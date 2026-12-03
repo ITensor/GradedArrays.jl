@@ -571,8 +571,10 @@ end
         with_block_indexing() do
             for bI in GradedArrays.eachblockstoredindex(a)
                 for f in (x -> x .* 2, x -> permutedims(x, (3, 1, 2)))
-                    r = f(view(dev(a), bI))
-                    @test parent(data(r)) isa arrayt
+                    b = view(dev(a), bI)
+                    r = f(b)
+                    @test Base.typename(typeof(parent(data(r)))) ==
+                        Base.typename(typeof(parent(data(b))))
                     @test adapt(Array, Array(data(r))) ≈ Array(data(f(view(a, bI))))
                 end
             end

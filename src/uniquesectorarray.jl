@@ -107,16 +107,14 @@ function Base.view(
     return sector_kron(structure(a), view(data(a), I...))
 end
 
-# A block view's data is a `StridedView` of the flat buffer, so the dense result is allocated from
-# that buffer, which keeps its storage type (for example a `JLArray`).
+# Allocating from the data keeps its storage type, for example a device array.
 function Base.similar(
         a::UniqueSectorArray,
         ::Type{T},
         axes::Tuple{SectorOneTo, Vararg{SectorOneTo}}
     ) where {T}
-    d = data(a) isa StridedView ? parent(data(a)) : data(a)
     return UniqueSectorArray(
-        similar(d, T, map(length ∘ data, axes)), sector.(axes), isdual.(axes), (), ()
+        similar(data(a), T, map(length ∘ data, axes)), sector.(axes), isdual.(axes), (), ()
     )
 end
 
