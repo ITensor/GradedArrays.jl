@@ -226,7 +226,6 @@ function TensorAlgebra.allocate_output(
         ::typeof(TA.bipermutedimsconjscale), isconj::Bool, src::FusedGradedVector,
         perm_codomain, perm_domain, α
     )
-    check_input(TA.bipermutedimsconjscale, isconj, src, perm_codomain, perm_domain, α)
     return similar(src, Base.promote_op(*, typeof(α), eltype(src)))
 end
 

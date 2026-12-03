@@ -482,8 +482,8 @@ end
 
 # Only an identity copy or an adjoint keeps the first axis non-dual, which fused storage requires.
 function TensorAlgebra.check_input(
-        ::typeof(TA.bipermutedimsconjscale), isconj::Bool,
-        ::AbstractFusedGradedMatrix, perm_codomain, perm_domain, α
+        ::typeof(bipermutedimsconjadd!), dest, isconj::Bool,
+        src::AbstractFusedGradedMatrix, perm_codomain, perm_domain
     )
     iscopy = !isconj && perm_codomain == (1,) && perm_domain == (2,)
     isadjoint = isconj && perm_codomain == (2,) && perm_domain == (1,)
@@ -495,14 +495,17 @@ function TensorAlgebra.check_input(
                 "`perm_codomain = $perm_codomain`, `perm_domain = $perm_domain`"
         )
     )
-    return nothing
+    return invoke(
+        check_input,
+        Tuple{typeof(bipermutedimsconjadd!), Any, Bool, Any, Any, Any},
+        bipermutedimsconjadd!, dest, isconj, src, perm_codomain, perm_domain
+    )
 end
 
 function TensorAlgebra.allocate_output(
         ::typeof(TA.bipermutedimsconjscale), isconj::Bool, src::AbstractFusedGradedMatrix,
         perm_codomain, perm_domain, α
     )
-    check_input(TA.bipermutedimsconjscale, isconj, src, perm_codomain, perm_domain, α)
     T = Base.promote_op(*, typeof(α), eltype(src))
     perm_codomain == (1,) && return similar(src, T)
     return similar(src', T)
@@ -510,8 +513,8 @@ end
 
 # Only the identity copy is valid: `conj` would dualize the axis.
 function TensorAlgebra.check_input(
-        ::typeof(TA.bipermutedimsconjscale), isconj::Bool,
-        ::AbstractFusedGradedVector, perm_codomain, perm_domain, α
+        ::typeof(bipermutedimsconjadd!), dest, isconj::Bool,
+        src::AbstractFusedGradedVector, perm_codomain, perm_domain
     )
     (!isconj && perm_codomain == (1,) && perm_domain == ()) || throw(
         ArgumentError(
@@ -520,11 +523,15 @@ function TensorAlgebra.check_input(
                 "`perm_codomain = $perm_codomain`, `perm_domain = $perm_domain`"
         )
     )
-    return nothing
+    return invoke(
+        check_input,
+        Tuple{typeof(bipermutedimsconjadd!), Any, Bool, Any, Any, Any},
+        bipermutedimsconjadd!, dest, isconj, src, perm_codomain, perm_domain
+    )
 end
 
-# Through `permutedimsconj`, so the permute allocates with `allocate_output` and validates with
-# `check_input` rather than going through `similar_map`.
+# Through `permutedimsconj`, so the permute allocates with `allocate_output` rather than going
+# through `similar_map`.
 function TensorAlgebra.permutedims(a::AbstractFusedGradedArray, perm)
     return TA.permutedimsconj(false, a, perm, ())
 end
