@@ -485,14 +485,12 @@ function TensorAlgebra.check_input(
         ::typeof(bipermutedimsconjadd!), dest, isconj::Bool,
         src::AbstractFusedGradedMatrix, perm_codomain, perm_domain
     )
-    iscopy = !isconj && perm_codomain == (1,) && perm_domain == (2,)
-    isadjoint = isconj && perm_codomain == (2,) && perm_domain == (1,)
-    (iscopy || isadjoint) || throw(
+    perm = (perm_codomain..., perm_domain...)
+    ((!isconj && perm == (1, 2)) || (isconj && perm == (2, 1))) || throw(
         ArgumentError(
             "a fused graded matrix permute-add allows only an identity copy (`isconj = false`, " *
-                "`perm_codomain = (1,)`, `perm_domain = (2,)`) or an adjoint (`isconj = true`, " *
-                "`perm_codomain = (2,)`, `perm_domain = (1,)`); got `isconj = $isconj`, " *
-                "`perm_codomain = $perm_codomain`, `perm_domain = $perm_domain`"
+                "permutation `(1, 2)`) or an adjoint (`isconj = true`, permutation `(2, 1)`); " *
+                "got `isconj = $isconj`, permutation `$perm`"
         )
     )
     return invoke(
@@ -516,11 +514,12 @@ function TensorAlgebra.check_input(
         ::typeof(bipermutedimsconjadd!), dest, isconj::Bool,
         src::AbstractFusedGradedVector, perm_codomain, perm_domain
     )
-    (!isconj && perm_codomain == (1,) && perm_domain == ()) || throw(
+    perm = (perm_codomain..., perm_domain...)
+    (!isconj && perm == (1,)) || throw(
         ArgumentError(
-            "a fused graded vector permute-add allows only the identity copy (`isconj = false`, " *
-                "`perm_codomain = (1,)`, `perm_domain = ()`); got `isconj = $isconj`, " *
-                "`perm_codomain = $perm_codomain`, `perm_domain = $perm_domain`"
+            "a fused graded vector permute-add allows only the identity copy " *
+                "(`isconj = false`, permutation `(1,)`); got `isconj = $isconj`, " *
+                "permutation `$perm`"
         )
     )
     return invoke(
