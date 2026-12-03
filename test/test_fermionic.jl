@@ -644,7 +644,7 @@ end
                 gradedrange([U1(0) => 1, U1(1) => 2, U1(-1) => 1]),
                 gradedrange([fP0 => 2, fP1 => 1]),
             ),
-            (op1, op2) in ((identity, identity), (conj, conj)),
+            (op1, op2) in ((identity, identity), (conj, identity), (conj, conj)),
             # Arrows on the contracted legs `j` and `k`: all out, mixed, all in. Whether the twist
             # applies is decided on one factor's contracted legs, so the uniform cases tell the two
             # factors apart.
