@@ -59,7 +59,7 @@ domain(bt::BiTuple) = map(conj, bt.t2)
 
 TensorAlgebra.ndims_codomain(fa::GradedArray) = length(axes_codomain(fa))
 TensorAlgebra.ndims_domain(fa::GradedArray) = length(axes_domain(fa))
-TensorAlgebra.has_bipartition(::GradedArray) = true
+TensorAlgebra.hasbipartition(::GradedArray) = true
 
 TensorAlgebra.matricize(fa::GradedArray) = fa.matricized
 

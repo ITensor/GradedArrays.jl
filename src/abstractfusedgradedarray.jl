@@ -4,7 +4,7 @@ const AbstractFusedGradedMatrix{T, S} = AbstractFusedGradedArray{T, S, 2}
 const AbstractFusedGradedVector{T, S} = AbstractFusedGradedArray{T, S, 1}
 
 TensorAlgebra.ndims_codomain(::AbstractFusedGradedArray) = 1
-TensorAlgebra.has_bipartition(::AbstractFusedGradedArray) = true
+TensorAlgebra.hasbipartition(::AbstractFusedGradedArray) = true
 
 TensorAlgebra.matricize(m::AbstractFusedGradedMatrix) = m
 
