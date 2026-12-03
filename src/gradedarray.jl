@@ -535,17 +535,17 @@ end
 # ============================  TensorAlgebra primitive interface  ============================
 
 # The view is the stored matrix, so it exists only at the stored split with no operation.
-function TensorAlgebra.is_output_view(
+function TensorAlgebra.isoutputview(
         ::typeof(TensorAlgebra.matricizeconj), isconj::Bool, a::GradedArray,
         perm_codomain, perm_domain
     )
     return !isconj && length(perm_codomain) == ndims_codomain(a) &&
         TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain)
 end
-function TensorAlgebra.is_output_view(
+function TensorAlgebra.isoutputview(
         ::typeof(TensorAlgebra.matricizeop), op, a::GradedArray, perm_codomain, perm_domain
     )
-    return TensorAlgebra.is_output_view(
+    return TensorAlgebra.isoutputview(
         TensorAlgebra.matricizeconj, TA.isopconj(op), a, perm_codomain, perm_domain
     )
 end
@@ -763,7 +763,7 @@ end
 function cost(
         ::typeof(TensorAlgebra.matricizeconj), isconj::Bool, a, perm_codomain, perm_domain
     )
-    TensorAlgebra.is_output_view(
+    TensorAlgebra.isoutputview(
         TensorAlgebra.matricizeconj, isconj, a, perm_codomain, perm_domain
     ) && return 0
     return length(a)
@@ -771,7 +771,7 @@ end
 function cost(
         ::typeof(TensorAlgebra.unmatricizeadd!), a_dest, perm_codomain, perm_domain
     )
-    TensorAlgebra.is_output_view(
+    TensorAlgebra.isoutputview(
         TensorAlgebra.matricizeconj, false, a_dest, perm_codomain, perm_domain
     ) && return 0
     return length(a_dest)
@@ -789,11 +789,11 @@ function contractpermconjadd_layout!(
     twist1 = twist2 = false
     if needs_contraction_twist(isconj2, a2, perm2_codomain)
         copy1 =
-            !TensorAlgebra.is_output_view(
+            !TensorAlgebra.isoutputview(
             TensorAlgebra.matricizeconj, isconj1, a1, perm1_codomain, perm1_domain
         )
         copy2 =
-            !TensorAlgebra.is_output_view(
+            !TensorAlgebra.isoutputview(
             TensorAlgebra.matricizeconj, isconj2, a2, perm2_codomain, perm2_domain
         )
         twist1 = copy1 ⊻ copy2 ? copy1 : length(a1) < length(a2)
@@ -809,7 +809,7 @@ function contractpermconjadd_layout!(
     else
         TensorAlgebra.matricizeconj(isconj2, a2, perm2_codomain, perm2_domain)
     end
-    if TensorAlgebra.is_output_view(
+    if TensorAlgebra.isoutputview(
             TensorAlgebra.matricizeconj, false, a_dest, perm_dest_codomain, perm_dest_domain
         )
         a_dest_mat = TensorAlgebra.matricizeconjview(
@@ -905,18 +905,18 @@ function TensorAlgebra.allocate_output(
 end
 
 # A fused matrix is already its own `{1,1}` matricization.
-function TensorAlgebra.is_output_view(
+function TensorAlgebra.isoutputview(
         ::typeof(TensorAlgebra.matricizeconj), isconj::Bool, a::AbstractFusedGradedMatrix,
         perm_codomain, perm_domain
     )
     return !isconj && length(perm_codomain) == ndims_codomain(a) &&
         TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain)
 end
-function TensorAlgebra.is_output_view(
+function TensorAlgebra.isoutputview(
         ::typeof(TensorAlgebra.matricizeop), op, a::AbstractFusedGradedMatrix, perm_codomain,
         perm_domain
     )
-    return TensorAlgebra.is_output_view(
+    return TensorAlgebra.isoutputview(
         TensorAlgebra.matricizeconj, TA.isopconj(op), a, perm_codomain, perm_domain
     )
 end

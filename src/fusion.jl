@@ -55,17 +55,17 @@ end
 
 # ========================  UniqueSectorArray matricize  ========================
 
-function TensorAlgebra.is_output_view(
+function TensorAlgebra.isoutputview(
         ::typeof(TensorAlgebra.matricizeconj), isconj::Bool, ::UniqueSectorArray,
         perm_codomain, perm_domain
     )
     return !isconj && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain)
 end
-function TensorAlgebra.is_output_view(
+function TensorAlgebra.isoutputview(
         ::typeof(TensorAlgebra.matricizeop), op, a::UniqueSectorArray, perm_codomain,
         perm_domain
     )
-    return TensorAlgebra.is_output_view(
+    return TensorAlgebra.isoutputview(
         TensorAlgebra.matricizeconj, TA.isopconj(op), a, perm_codomain, perm_domain
     )
 end

@@ -575,7 +575,7 @@ end
 # The identity bipermutation for a split after `k` dimensions, plus the hook spellings it feeds.
 splitperms(a, k) = (ntuple(identity, k), ntuple(i -> k + i, ndims(a) - k))
 function is_split_view(a, k)
-    return TensorAlgebra.is_output_view(
+    return TensorAlgebra.isoutputview(
         TensorAlgebra.matricizeop, identity, a, splitperms(a, k)...
     )
 end

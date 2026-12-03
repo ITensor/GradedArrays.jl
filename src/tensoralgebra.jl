@@ -295,7 +295,7 @@ function twisted_matricizeconj(
     side in (:codomain, :domain) ||
         throw(ArgumentError("`side` must be `:codomain` or `:domain`, got `$(repr(side))`"))
     a_twisted =
-    if TensorAlgebra.is_output_view(
+    if TensorAlgebra.isoutputview(
             TensorAlgebra.matricizeconj, isconj, a, perm_codomain, perm_domain
         )
         copy(a)
