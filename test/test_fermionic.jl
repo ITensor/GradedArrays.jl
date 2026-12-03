@@ -611,20 +611,20 @@ end
         @test axes(c_fast) == axes(c_ref)
         @test Array(a2) ≈ a2_dense_before
         # Graded operands stay on the generic algorithm: the twist comes from the graded
-        # `contractpermopadd!` kernel that the right factor's type selects, not from an
+        # `contractpermconjadd!` kernel that the right factor's type selects, not from an
         # algorithm of their own.
         @test TensorAlgebra.default_algorithm(
             TensorAlgebra.contract!, Tuple{typeof(a1), typeof(a1), typeof(a2)}
         ) === MatricizeContract()
         # With a non-dual contracted (codomain) leg no twist is needed, so the kernel uses the
         # stored matrix itself; with a dual one the twist goes on a copy.
-        @test GradedArrays.needs_contraction_twist(identity, a2, (1,)) == isdual(rc)
+        @test GradedArrays.needs_contraction_twist(false, a2, (1,)) == isdual(rc)
         if isdual(rc)
-            m = GradedArrays.twisted_matricizeop(identity, a2, (1,), (2,), :codomain)
+            m = GradedArrays.twisted_matricizeconj(false, a2, (1,), (2,), :codomain)
             @test m !== matricize(a2)
         end
-        @test_throws ArgumentError GradedArrays.twisted_matricizeop(
-            identity, a2, (1,), (2,), :codmain
+        @test_throws ArgumentError GradedArrays.twisted_matricizeconj(
+            false, a2, (1,), (2,), :codmain
         )
     end
 end

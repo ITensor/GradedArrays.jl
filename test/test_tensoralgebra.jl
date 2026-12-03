@@ -10,7 +10,7 @@ using GradedArrays: FusedGradedDiagonal, FusedGradedMatrix, FusedGradedVector,
 using LinearAlgebra: I, tr
 using MatrixAlgebraKit: MatrixAlgebraKit as MAK
 using Random: randn!
-using TensorAlgebra: TensorAlgebra, contract, contractalign, has_bipartition,
+using TensorAlgebra: TensorAlgebra, contract, contractalign, hasbipartition,
     linearbroadcasted, matricize, unmatricize
 using Test: @test, @test_throws, @testset
 
@@ -575,7 +575,7 @@ end
 # The identity bipermutation for a split after `k` dimensions, plus the hook spellings it feeds.
 splitperms(a, k) = (ntuple(identity, k), ntuple(i -> k + i, ndims(a) - k))
 function is_split_view(a, k)
-    return TensorAlgebra.is_output_view(
+    return TensorAlgebra.isoutputview(
         TensorAlgebra.matricizeop, identity, a, splitperms(a, k)...
     )
 end
@@ -708,17 +708,17 @@ end
     @test similar(d', ComplexF64, ax, ax) isa FusedGradedMatrix{ComplexF64}
 end
 
-@testset "has_bipartition" begin
+@testset "hasbipartition" begin
     g = gradedrange([U1(0) => 2, U1(1) => 3])
     a = randn(Float64, (g,), (g,))
     @test a isa GradedArray
-    @test has_bipartition(a)
+    @test hasbipartition(a)
     @test matricize(a) isa FusedGradedMatrix
-    @test has_bipartition(matricize(a))
-    @test has_bipartition(fusedgradedvector([U1(0) => randn(2), U1(1) => randn(3)]))
-    @test has_bipartition(fusedgradeddiagonal([U1(0) => randn(2), U1(1) => randn(3)]))
-    @test has_bipartition(SectorIdentity{Float64}(U1(1)))
-    @test has_bipartition(SectorOnesVector{Float64}(U1(1)))
-    @test has_bipartition(UniqueSectorDelta{Float64}((U1(0), dual(U1(0)))))
-    @test !has_bipartition(randn(2, 3))
+    @test hasbipartition(matricize(a))
+    @test hasbipartition(fusedgradedvector([U1(0) => randn(2), U1(1) => randn(3)]))
+    @test hasbipartition(fusedgradeddiagonal([U1(0) => randn(2), U1(1) => randn(3)]))
+    @test hasbipartition(SectorIdentity{Float64}(U1(1)))
+    @test hasbipartition(SectorOnesVector{Float64}(U1(1)))
+    @test hasbipartition(UniqueSectorDelta{Float64}((U1(0), dual(U1(0)))))
+    @test !hasbipartition(randn(2, 3))
 end
