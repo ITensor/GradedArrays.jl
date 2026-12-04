@@ -166,18 +166,18 @@ function tensor_product(r::SectorOneTo, s::TKS.Sector)
     return tensor_product(to_gradedrange(r), to_gradedrange(s))
 end
 
-# ========================  bipermutedimsopadd!  ========================
+# ========================  bipermutedimsconjadd!  ========================
 
-function TensorAlgebra.bipermutedimsopadd!(
-        y::AbstractSectorArray, op, x::AbstractSectorArray,
+function TensorAlgebra.bipermutedimsconjadd!(
+        y::AbstractSectorArray, isconj::Bool, x::AbstractSectorArray,
         perm_codomain, perm_domain,
         α::Number, β::Number
     )
-    check_input(bipermutedimsopadd!, y, op, x, perm_codomain, perm_domain)
+    check_input(bipermutedimsconjadd!, y, isconj, x, perm_codomain, perm_domain)
     perm = (perm_codomain..., perm_domain...)
     sx = structure(x)
     # The fermion sign goes on the reduced data. `fermion_permutation_phase` includes the leg
-    # reversal for `op === conj`, and the bend phases unbend the domain legs of the source and
+    # reversal for `isconj`, and the bend phases unbend the domain legs of the source and
     # rebend those of the destination.
     ndims_domain_src = ndims_domain(sx)
     ndims_domain_dest = ndims_domain(structure(y))
@@ -185,40 +185,58 @@ function TensorAlgebra.bipermutedimsopadd!(
     dest_domain_legs =
         ntuple(i -> perm[ndims(x) - ndims_domain_dest + i], ndims_domain_dest)
     phase =
-        fermion_permutation_phase(op, sx, invperm(perm)) *
+        fermion_permutation_phase(isconj, sx, invperm(perm)) *
         fermion_bend_phase(sx, src_domain_legs) *
         fermion_bend_phase(sx, dest_domain_legs)
-    bipermutedimsopadd!(
-        data(y), op, data(x), perm_codomain, perm_domain, phase * α, β
+    bipermutedimsconjadd!(
+        data(y), isconj, data(x), perm_codomain, perm_domain, phase * α, β
     )
     return y
+end
+function TensorAlgebra.bipermutedimsopadd!(
+        y::AbstractSectorArray, op, x::AbstractSectorArray,
+        perm_codomain, perm_domain,
+        α::Number, β::Number
+    )
+    return bipermutedimsconjadd!(
+        y, TA.isopconj(op), x, perm_codomain, perm_domain, α, β
+    )
 end
 
 # For abelian sectors the data is the dense array.
 StridedViews.StridedView(a::UniqueSectorArray) = StridedViews.StridedView(data(a))
 
 # Under unique fusion the reduced data is the dense array.
+function TensorAlgebra.bipermutedimsconjadd!(
+        y::AbstractArray, isconj::Bool, x::AbstractSectorArray,
+        perm_codomain, perm_domain,
+        α::Number, β::Number
+    )
+    require_unique_fusion(x)
+    bipermutedimsconjadd!(y, isconj, data(x), perm_codomain, perm_domain, α, β)
+    return y
+end
 function TensorAlgebra.bipermutedimsopadd!(
         y::AbstractArray, op, x::AbstractSectorArray,
         perm_codomain, perm_domain,
         α::Number, β::Number
     )
-    require_unique_fusion(x)
-    bipermutedimsopadd!(y, op, data(x), perm_codomain, perm_domain, α, β)
-    return y
+    return bipermutedimsconjadd!(
+        y, TA.isopconj(op), x, perm_codomain, perm_domain, α, β
+    )
 end
 
-function TensorAlgebra.bipermutedimsopadd!(
-        y::AbstractFusedGradedArray{<:Any, <:Any, N}, op,
+function TensorAlgebra.bipermutedimsconjadd!(
+        y::AbstractFusedGradedArray{<:Any, <:Any, N}, isconj::Bool,
         x::AbstractFusedGradedArray{<:Any, <:Any, N},
         perm_codomain, perm_domain,
         α::Number, β::Number
     ) where {N}
-    check_input(bipermutedimsopadd!, y, op, x, perm_codomain, perm_domain)
+    check_input(bipermutedimsconjadd!, y, isconj, x, perm_codomain, perm_domain)
     if Base.mightalias(y, x)
         # With the identity permutation this is a scale, which keeps `a .*= 2` working. Any other
         # aliased permute-add would overwrite `y` before reading `x`.
-        if y === x && op === identity &&
+        if y === x && !isconj &&
                 (perm_codomain..., perm_domain...) == ntuple(identity, Val(N))
             return scale!(y, α + β)
         end
@@ -231,9 +249,19 @@ function TensorAlgebra.bipermutedimsopadd!(
         b_dest = Block(ntuple(i -> b[(perm_codomain..., perm_domain...)[i]], N))
         y_b = view(y, Tuple(b_dest)...)
         x_b = x[bI]
-        bipermutedimsopadd!(y_b, op, x_b, perm_codomain, perm_domain, α, one(β))
+        bipermutedimsconjadd!(y_b, isconj, x_b, perm_codomain, perm_domain, α, one(β))
     end
     return y
+end
+function TensorAlgebra.bipermutedimsopadd!(
+        y::AbstractFusedGradedArray{<:Any, <:Any, N}, op,
+        x::AbstractFusedGradedArray{<:Any, <:Any, N},
+        perm_codomain, perm_domain,
+        α::Number, β::Number
+    ) where {N}
+    return bipermutedimsconjadd!(
+        y, TA.isopconj(op), x, perm_codomain, perm_domain, α, β
+    )
 end
 
 # ========================  contraction twist  ========================
@@ -254,23 +282,25 @@ function twist_domain!(a::AbstractArray, ndims_codomain::Int)
     )
 end
 
-function needs_contraction_twist(a, perm_codomain)
+function needs_contraction_twist(isconj::Bool, a, perm_codomain)
     return TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic &&
-        any(i -> isdual(axes(a, i)), perm_codomain)
+        any(i -> isdual(TA.conjop(isconj)(axes(a, i))), perm_codomain)
 end
 
-# `matricizeop` with the fermionic contraction twist applied to the contracted legs of the right
+# `matricizeconj` with the fermionic contraction twist applied to the contracted legs of the right
 # factor (`side = :codomain`) or the left one (`side = :domain`), on a copy so `a` is untouched.
-function twisted_matricizeop(op, a::AbstractArray, perm_codomain, perm_domain, side::Symbol)
+function twisted_matricizeconj(
+        isconj::Bool, a::AbstractArray, perm_codomain, perm_domain, side::Symbol
+    )
     side in (:codomain, :domain) ||
         throw(ArgumentError("`side` must be `:codomain` or `:domain`, got `$(repr(side))`"))
     a_twisted =
-    if TensorAlgebra.is_output_view(
-            TensorAlgebra.matricizeop, op, a, perm_codomain, perm_domain
+    if TensorAlgebra.isoutputview(
+            TensorAlgebra.matricizeconj, isconj, a, perm_codomain, perm_domain
         )
         copy(a)
     else
-        TensorAlgebra.permutedimsop(op, a, perm_codomain, perm_domain)
+        TensorAlgebra.permutedimsconj(isconj, a, perm_codomain, perm_domain)
     end
     n = length(perm_codomain)
     side === :codomain ? twist_codomain!(a_twisted, n) : twist_domain!(a_twisted, n)

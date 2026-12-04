@@ -59,7 +59,7 @@ domain(bt::BiTuple) = map(conj, bt.t2)
 
 TensorAlgebra.ndims_codomain(fa::GradedArray) = length(axes_codomain(fa))
 TensorAlgebra.ndims_domain(fa::GradedArray) = length(axes_domain(fa))
-TensorAlgebra.has_bipartition(::GradedArray) = true
+TensorAlgebra.hasbipartition(::GradedArray) = true
 
 TensorAlgebra.matricize(fa::GradedArray) = fa.matricized
 
@@ -232,7 +232,7 @@ end
 function Base.permutedims!(
         y::GradedArray{<:Any, <:Any, N}, x::GradedArray{<:Any, <:Any, N}, perm
     ) where {N}
-    TensorAlgebra.permutedimsopadd!(y, identity, x, perm, true, false)
+    TensorAlgebra.permutedimsconjadd!(y, false, x, perm, true, false)
     return y
 end
 
@@ -481,18 +481,26 @@ function to_gradedarray(t::TK.TensorMap)
     return GradedArray(m, axes_codomain, axes_domain)
 end
 
-# ============================  bipermutedimsopadd! (permute primitive)  ============================
+# ============================  bipermutedimsconjadd! (permute primitive)  ============================
 
-function TensorAlgebra.bipermutedimsopadd!(
-        y::GradedArray, op, x::GradedArray,
+function TensorAlgebra.bipermutedimsconjadd!(
+        y::GradedArray, isconj::Bool, x::GradedArray,
         perm_codomain, perm_domain, α::Number, β::Number
     )
     # Dispatched at run time, so TensorKit's permutation only compiles when a call actually
     # permutes, and not for every caller that has a permuting branch.
-    Base.inferencebarrier(TensorAlgebra.bipermutedimsopadd!)(
-        to_tensormap(y), op, to_tensormap(x), perm_codomain, perm_domain, α, β
+    Base.inferencebarrier(TensorAlgebra.bipermutedimsconjadd!)(
+        to_tensormap(y), isconj, to_tensormap(x), perm_codomain, perm_domain, α, β
     )
     return y
+end
+function TensorAlgebra.bipermutedimsopadd!(
+        y::GradedArray, op, x::GradedArray,
+        perm_codomain, perm_domain, α::Number, β::Number
+    )
+    return TensorAlgebra.bipermutedimsconjadd!(
+        y, TA.isopconj(op), x, perm_codomain, perm_domain, α, β
+    )
 end
 
 # ============================  fermionic twist  ============================
@@ -527,24 +535,42 @@ end
 # ============================  TensorAlgebra primitive interface  ============================
 
 # The view is the stored matrix, so it exists only at the stored split with no operation.
-function TensorAlgebra.is_output_view(
+function TensorAlgebra.isoutputview(
+        ::typeof(TensorAlgebra.matricizeconj), isconj::Bool, a::GradedArray,
+        perm_codomain, perm_domain
+    )
+    return !isconj && length(perm_codomain) == ndims_codomain(a) &&
+        TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain)
+end
+function TensorAlgebra.isoutputview(
         ::typeof(TensorAlgebra.matricizeop), op, a::GradedArray, perm_codomain, perm_domain
     )
-    return op === identity && length(perm_codomain) == ndims_codomain(a) &&
-        TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain)
+    return TensorAlgebra.isoutputview(
+        TensorAlgebra.matricizeconj, TA.isopconj(op), a, perm_codomain, perm_domain
+    )
+end
+function TensorAlgebra.matricizeconjview(
+        isconj::Bool, fa::GradedArray, perm_codomain, perm_domain
+    )
+    return matricize(fa)
 end
 function TensorAlgebra.matricizeopview(
         op, fa::GradedArray, perm_codomain, perm_domain
     )
-    return matricize(fa)
+    return TensorAlgebra.matricizeconjview(TA.isopconj(op), fa, perm_codomain, perm_domain)
 end
-# Not `allocate_output`/`matricizeop!`, since `permutedimsop` already returns owned storage
+# Not `allocate_output`/`matricizeconj!`, since `permutedimsconj` already returns owned storage
 # whose stored matrix is the answer.
+function TensorAlgebra.matricizeconjcopy(
+        isconj::Bool, fa::GradedArray, perm_codomain, perm_domain
+    )
+    fa_perm = TensorAlgebra.permutedimsconj(isconj, fa, perm_codomain, perm_domain)
+    return matricize(fa_perm)
+end
 function TensorAlgebra.matricizeopcopy(
         op, fa::GradedArray, perm_codomain, perm_domain
     )
-    fa_perm = TensorAlgebra.permutedimsop(op, fa, perm_codomain, perm_domain)
-    return matricize(fa_perm)
+    return TensorAlgebra.matricizeconjcopy(TA.isopconj(op), fa, perm_codomain, perm_domain)
 end
 
 function TensorAlgebra.check_input(
@@ -641,59 +667,159 @@ end
 # For fermionic sectors, the contracted legs of one factor are twisted before matricizing, so the
 # result does not depend on the contraction order. All three arrays are typed `GradedArray` so this
 # method cannot be ambiguous with one that narrows a different argument.
-
-function TensorAlgebra.contractpermopadd!(
+function TensorAlgebra.contractpermconjadd!(
         ::TensorAlgebra.MatricizeContract,
         a_dest::GradedArray, biperm_dest_codomain, biperm_dest_domain,
-        op1, a1::GradedArray, biperm1_codomain, biperm1_domain,
-        op2, a2::GradedArray, biperm2_codomain, biperm2_domain,
+        isconj1::Bool, a1::GradedArray, biperm1_codomain, biperm1_domain,
+        isconj2::Bool, a2::GradedArray, biperm2_codomain, biperm2_domain,
         α::Number, β::Number
     )
     biperm_dest = (biperm_dest_codomain..., biperm_dest_domain...)
     invperm_codomain, invperm_domain =
         TensorAlgebra.bipartition(invperm(biperm_dest), Val(length(biperm1_codomain)))
     check_input(
-        TensorAlgebra.contract!,
+        TensorAlgebra.contractpermconjadd!,
+        a_dest, biperm_dest_codomain, biperm_dest_domain,
+        isconj1, a1, biperm1_codomain, biperm1_domain,
+        isconj2, a2, biperm2_codomain, biperm2_domain,
+        α, β
+    )
+    (; swap, contracted1, contracted2) = matricized_contract_layout(
         a_dest, invperm_codomain, invperm_domain,
-        a1, biperm1_codomain, biperm1_domain,
-        a2, biperm2_codomain, biperm2_domain
+        isconj1, a1, biperm1_codomain, biperm1_domain,
+        isconj2, a2, biperm2_codomain, biperm2_domain
+    )
+    if swap
+        contractpermconjadd_layout!(
+            a_dest, invperm_domain, invperm_codomain,
+            isconj2, a2, biperm2_domain, contracted2,
+            isconj1, a1, contracted1, biperm1_codomain,
+            α, β
+        )
+    else
+        contractpermconjadd_layout!(
+            a_dest, invperm_codomain, invperm_domain,
+            isconj1, a1, biperm1_codomain, contracted1,
+            isconj2, a2, contracted2, biperm2_domain,
+            α, β
+        )
+    end
+    return a_dest
+end
+function TensorAlgebra.contractpermopadd!(
+        alg::TensorAlgebra.MatricizeContract,
+        a_dest::GradedArray, biperm_dest_codomain, biperm_dest_domain,
+        op1, a1::GradedArray, biperm1_codomain, biperm1_domain,
+        op2, a2::GradedArray, biperm2_codomain, biperm2_domain,
+        α::Number, β::Number
+    )
+    return TensorAlgebra.contractpermconjadd!(
+        alg,
+        a_dest, biperm_dest_codomain, biperm_dest_domain,
+        TA.isopconj(op1), a1, biperm1_codomain, biperm1_domain,
+        TA.isopconj(op2), a2, biperm2_codomain, biperm2_domain,
+        α, β
+    )
+end
+
+# The layout of a matricized contraction that copies the fewest elements. With `swap` the
+# product is `a2 * a1` instead of `a1 * a2`, and `contracted1` and `contracted2` are the
+# contracted legs of `a1` and `a2`, both in `a1`'s or both in `a2`'s storage order.
+function matricized_contract_layout(
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1, open1, contracted1,
+        isconj2::Bool, a2, contracted2, open2
+    )
+    p = TupleTools.sortperm(contracted2)
+    contracted1_alt = map(i -> contracted1[i], p)
+    contracted2_alt = map(i -> contracted2[i], p)
+    # `a1 * a2` with the contracted legs in `a1`'s and then in `a2`'s order, followed by `a2 * a1`
+    # likewise.
+    splits1 = (
+        (open1, contracted1), (open1, contracted1_alt),
+        (contracted1, open1), (contracted1_alt, open1),
+    )
+    splits2 = (
+        (contracted2, open2), (contracted2_alt, open2),
+        (open2, contracted2), (open2, contracted2_alt),
+    )
+    split_dest = (perm_dest_codomain, perm_dest_domain)
+    split_dest_swapped = (perm_dest_domain, perm_dest_codomain)
+    splits_dest = (split_dest, split_dest, split_dest_swapped, split_dest_swapped)
+    costs = map(splits1, splits2, splits_dest) do split1, split2, split_dest
+        return cost(TensorAlgebra.matricizeconj, isconj1, a1, split1...) +
+            cost(TensorAlgebra.matricizeconj, isconj2, a2, split2...) +
+            cost(TensorAlgebra.unmatricizeadd!, a_dest, split_dest...)
+    end
+    i = argmin(costs)
+    return (;
+        swap = i > 2,
+        contracted1 = isodd(i) ? contracted1 : contracted1_alt,
+        contracted2 = isodd(i) ? contracted2 : contracted2_alt,
+    )
+end
+
+# The number of elements copied to matricize `a`, or to write the destination, through one split.
+function cost(
+        ::typeof(TensorAlgebra.matricizeconj), isconj::Bool, a, perm_codomain, perm_domain
+    )
+    TensorAlgebra.isoutputview(
+        TensorAlgebra.matricizeconj, isconj, a, perm_codomain, perm_domain
+    ) && return 0
+    return length(a)
+end
+function cost(
+        ::typeof(TensorAlgebra.unmatricizeadd!), a_dest, perm_codomain, perm_domain
+    )
+    TensorAlgebra.isoutputview(
+        TensorAlgebra.matricizeconj, false, a_dest, perm_codomain, perm_domain
+    ) && return 0
+    return length(a_dest)
+end
+
+# One storage layout of the graded contraction, with `a1` and `a2` the left and right factor.
+function contractpermconjadd_layout!(
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2, perm2_codomain, perm2_domain,
+        α, β
     )
     # The twist goes on the factor TensorKit's `blas_contract!` would pick: the one that has to be
     # copied anyway if only one does, otherwise the smaller, so it never forces an extra copy.
     twist1 = twist2 = false
-    if needs_contraction_twist(a2, biperm2_codomain)
+    if needs_contraction_twist(isconj2, a2, perm2_codomain)
         copy1 =
-            !TensorAlgebra.is_output_view(
-            TensorAlgebra.matricizeop, op1, a1, biperm1_codomain, biperm1_domain
+            !TensorAlgebra.isoutputview(
+            TensorAlgebra.matricizeconj, isconj1, a1, perm1_codomain, perm1_domain
         )
         copy2 =
-            !TensorAlgebra.is_output_view(
-            TensorAlgebra.matricizeop, op2, a2, biperm2_codomain, biperm2_domain
+            !TensorAlgebra.isoutputview(
+            TensorAlgebra.matricizeconj, isconj2, a2, perm2_codomain, perm2_domain
         )
         twist1 = copy1 ⊻ copy2 ? copy1 : length(a1) < length(a2)
         twist2 = !twist1
     end
     a1_mat = if twist1
-        twisted_matricizeop(op1, a1, biperm1_codomain, biperm1_domain, :domain)
+        twisted_matricizeconj(isconj1, a1, perm1_codomain, perm1_domain, :domain)
     else
-        TensorAlgebra.matricizeop(op1, a1, biperm1_codomain, biperm1_domain)
+        TensorAlgebra.matricizeconj(isconj1, a1, perm1_codomain, perm1_domain)
     end
     a2_mat = if twist2
-        twisted_matricizeop(op2, a2, biperm2_codomain, biperm2_domain, :codomain)
+        twisted_matricizeconj(isconj2, a2, perm2_codomain, perm2_domain, :codomain)
     else
-        TensorAlgebra.matricizeop(op2, a2, biperm2_codomain, biperm2_domain)
+        TensorAlgebra.matricizeconj(isconj2, a2, perm2_codomain, perm2_domain)
     end
-    if TensorAlgebra.is_output_view(
-            TensorAlgebra.matricizeop, identity, a_dest, invperm_codomain, invperm_domain
+    if TensorAlgebra.isoutputview(
+            TensorAlgebra.matricizeconj, false, a_dest, perm_dest_codomain, perm_dest_domain
         )
-        a_dest_mat = TensorAlgebra.matricizeopview(
-            identity, a_dest, invperm_codomain, invperm_domain
+        a_dest_mat = TensorAlgebra.matricizeconjview(
+            false, a_dest, perm_dest_codomain, perm_dest_domain
         )
         LinearAlgebra.mul!(a_dest_mat, a1_mat, a2_mat, α, β)
     else
         a_dest_mat = a1_mat * a2_mat
         TensorAlgebra.unmatricizeadd!(
-            a_dest, a_dest_mat, invperm_codomain, invperm_domain, α, β
+            a_dest, a_dest_mat, perm_dest_codomain, perm_dest_domain, α, β
         )
     end
     return a_dest
@@ -735,60 +861,92 @@ end
 # Unlike the generic method this skips the `zero!`, since every consumer overwrites the
 # destination in full.
 function TensorAlgebra.allocate_output(
-        ::typeof(TensorAlgebra.contract),
+        ::typeof(TensorAlgebra.contractpermconjscalealign),
         perm_dest_codomain, perm_dest_domain,
-        a1::GradedArray, perm1_codomain, perm1_domain,
-        a2::GradedArray, perm2_codomain, perm2_domain
-    )
-    check_input(
-        TensorAlgebra.contract,
-        a1, perm1_codomain, perm1_domain, a2, perm2_codomain, perm2_domain
+        isconj1::Bool, a1::GradedArray, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2::GradedArray, perm2_codomain, perm2_domain,
+        α
     )
     axes_codomain, axes_domain = TensorAlgebra.output_axes(
-        TensorAlgebra.contract,
+        TensorAlgebra.contractpermconjalign,
         perm_dest_codomain, perm_dest_domain,
-        a1, perm1_codomain, perm1_domain,
-        a2, perm2_codomain, perm2_domain
+        isconj1, a1, perm1_codomain, perm1_domain,
+        isconj2, a2, perm2_codomain, perm2_domain
     )
-    T = Base.promote_op(LinearAlgebra.matprod, eltype(a1), eltype(a2))
+    T = Base.promote_op(
+        *, typeof(α), Base.promote_op(LinearAlgebra.matprod, eltype(a1), eltype(a2))
+    )
     return allocate_graded(T, a1, a2, axes_codomain, axes_domain)
+end
+function TensorAlgebra.allocate_output(
+        ::typeof(TensorAlgebra.contractpermopscalealign),
+        perm_dest_codomain, perm_dest_domain,
+        op1, a1::GradedArray, perm1_codomain, perm1_domain,
+        op2, a2::GradedArray, perm2_codomain, perm2_domain,
+        α
+    )
+    return TensorAlgebra.allocate_output(
+        TensorAlgebra.contractpermconjscalealign,
+        perm_dest_codomain, perm_dest_domain,
+        TA.isopconj(op1), a1, perm1_codomain, perm1_domain,
+        TA.isopconj(op2), a2, perm2_codomain, perm2_domain,
+        α
+    )
 end
 
 function TensorAlgebra.allocate_output(
-        ::typeof(TensorAlgebra.permutedimsop), op, src::GradedArray,
-        perm_codomain::Tuple{Vararg{Int}}, perm_domain::Tuple{Vararg{Int}}
+        ::typeof(TensorAlgebra.bipermutedimsconjscale), isconj::Bool, src::GradedArray,
+        perm_codomain::Tuple{Vararg{Int}}, perm_domain::Tuple{Vararg{Int}}, α
     )
-    T = Base.promote_op(op, eltype(src))
-    axes_codomain = map(i -> op(axes(src, i)), perm_codomain)
-    axes_domain = map(i -> conj(op(axes(src, i))), perm_domain)
+    T = Base.promote_op(*, typeof(α), eltype(src))
+    axes_codomain = map(i -> TA.conjop(isconj)(axes(src, i)), perm_codomain)
+    axes_domain = map(i -> conj(TA.conjop(isconj)(axes(src, i))), perm_domain)
     return allocate_graded(T, src, src, axes_codomain, axes_domain)
 end
 
 # A fused matrix is already its own `{1,1}` matricization.
-function TensorAlgebra.is_output_view(
+function TensorAlgebra.isoutputview(
+        ::typeof(TensorAlgebra.matricizeconj), isconj::Bool, a::AbstractFusedGradedMatrix,
+        perm_codomain, perm_domain
+    )
+    return !isconj && length(perm_codomain) == ndims_codomain(a) &&
+        TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain)
+end
+function TensorAlgebra.isoutputview(
         ::typeof(TensorAlgebra.matricizeop), op, a::AbstractFusedGradedMatrix, perm_codomain,
         perm_domain
     )
-    return op === identity && length(perm_codomain) == ndims_codomain(a) &&
-        TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain)
+    return TensorAlgebra.isoutputview(
+        TensorAlgebra.matricizeconj, TA.isopconj(op), a, perm_codomain, perm_domain
+    )
+end
+function TensorAlgebra.matricizeconjview(
+        isconj::Bool, m::AbstractFusedGradedMatrix, perm_codomain, perm_domain
+    )
+    return m
 end
 function TensorAlgebra.matricizeopview(
         op, m::AbstractFusedGradedMatrix, perm_codomain, perm_domain
     )
-    return m
+    return TensorAlgebra.matricizeconjview(TA.isopconj(op), m, perm_codomain, perm_domain)
 end
-function TensorAlgebra.matricizeopcopy(
-        op, m::AbstractFusedGradedMatrix, perm_codomain, perm_domain
+function TensorAlgebra.matricizeconjcopy(
+        isconj::Bool, m::AbstractFusedGradedMatrix, perm_codomain, perm_domain
     )
     length(perm_codomain) == 1 || throw(
         ArgumentError(
             "a matrix-level fused array matricizes only with a single codomain leg"
         )
     )
-    # A buffer copy, rather than a block-wise permute through `permutedimsop`.
-    op === identity && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain) &&
+    # A buffer copy, rather than a block-wise permute through `permutedimsconj`.
+    !isconj && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain) &&
         return copy(m)
-    return TensorAlgebra.permutedimsop(op, m, perm_codomain, perm_domain)
+    return TensorAlgebra.permutedimsconj(isconj, m, perm_codomain, perm_domain)
+end
+function TensorAlgebra.matricizeopcopy(
+        op, m::AbstractFusedGradedMatrix, perm_codomain, perm_domain
+    )
+    return TensorAlgebra.matricizeconjcopy(TA.isopconj(op), m, perm_codomain, perm_domain)
 end
 
 function TensorAlgebra.unmatricizeadd!(
@@ -806,7 +964,7 @@ function TensorAlgebra.unmatricizeadd!(
         return a_dest
     end
     # The permutation back follows the codomain/domain split of `a_dest`, which the graded
-    # `bipermutedimsopadd!` requires.
+    # `bipermutedimsconjadd!` requires.
     axes_codomain_m = map(i -> axes(a_dest, i), invperm_codomain)
     axes_domain_m = map(i -> conj(axes(a_dest, i)), invperm_domain)
     tmp = GradedArray(m, axes_codomain_m, axes_domain_m)
@@ -814,9 +972,9 @@ function TensorAlgebra.unmatricizeadd!(
     ndims_cod_dest = ndims_codomain(a_dest)
     perm_codomain = ntuple(i -> perm_dest[i], Val(ndims_cod_dest))
     perm_domain = ntuple(i -> perm_dest[ndims_cod_dest + i], Val(N - ndims_cod_dest))
-    TensorAlgebra.bipermutedimsopadd!(
+    TensorAlgebra.bipermutedimsconjadd!(
         a_dest,
-        identity,
+        false,
         tmp,
         perm_codomain,
         perm_domain,

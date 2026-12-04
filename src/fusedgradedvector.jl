@@ -223,10 +223,17 @@ end
 
 # The generic fallback would allocate a `GradedArray` through `similar_map`.
 function TensorAlgebra.allocate_output(
-        ::typeof(TA.permutedimsop), op, src::FusedGradedVector, perm_codomain, perm_domain
+        ::typeof(TA.bipermutedimsconjscale), isconj::Bool, src::FusedGradedVector,
+        perm_codomain, perm_domain, α
     )
-    check_input(TA.permutedimsop, op, src, perm_codomain, perm_domain)
-    return similar(src)
+    (!isconj && perm_codomain == (1,) && perm_domain == ()) || throw(
+        ArgumentError(
+            "a fused graded vector permute can only be the identity copy (`isconj = false`, " *
+                "`perm_codomain = (1,)`, `perm_domain = ()`); got `isconj = $isconj`, " *
+                "`perm_codomain = $perm_codomain`, `perm_domain = $perm_domain`"
+        )
+    )
+    return similar(src, Base.promote_op(*, typeof(α), eltype(src)))
 end
 
 # ========================  show  ========================

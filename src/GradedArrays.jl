@@ -29,10 +29,11 @@ using HalfIntegers: HalfInt, twice
 using LinearAlgebra: LinearAlgebra, Adjoint, Diagonal, dot, kron, mul!
 using Random: Random, AbstractRNG, rand!, randn!
 using TensorAlgebra: TensorAlgebra, TensorAlgebra as TA, BiTuple, bipartition,
-    bipermutedims!, bipermutedimsopadd!, check_input, dual, flattenlinear, isdual,
+    bipermutedims!, bipermutedimsconjadd!, check_input, dual, flattenlinear, isdual,
     matricize, ndims_codomain, ndims_domain, permutedimsadd!, scale!, twist!, unmatricize,
     zero!
 using TensorKitSectors: TensorKitSectors as TKS
+using TupleTools: TupleTools
 using VectorInterface: VectorInterface as VI
 
 # Self-alias for calling our own functions qualified where a local argument shadows the bare name
