@@ -11,6 +11,8 @@ using TensorAlgebra: TensorAlgebra, MatricizeContract, contract, contractalign,
 using TensorKitSectors: TensorKitSectors as TKS
 using Test: @test, @test_throws, @testset
 
+include("setup.jl")
+
 const fP0 = fZ2(false)  # even parity
 const fP1 = fZ2(true)   # odd parity
 
@@ -258,18 +260,26 @@ end
     end
 end
 
-@testset "lazy conj of a graded array, == and dot ($kind)" for (kind, g) in (
-        (:fermionic, gradedrange([fP0 => 2, fP1 => 3])),
-        (:bosonic, gradedrange([U1(0) => 2, U1(1) => 3])),
-    )
-    a = randn_blockdiagonal(ComplexF64, (g, dual(g)))
-    b = randn_blockdiagonal(ComplexF64, (g, dual(g)))
+@testset "lazy conj of a graded array ($kind, arraytype=$arrayt)" for (kind, g) in (
+            (:fermionic, gradedrange([fP0 => 2, fP1 => 3])),
+            (:bosonic, gradedrange([U1(0) => 2, U1(1) => 3])),
+        ),
+        arrayt in arraytypes
+
+    dev = adapt(arrayt)
+    a = dev(randn_blockdiagonal(ComplexF64, (g, dual(g))))
+    b = dev(randn_blockdiagonal(ComplexF64, (g, dual(g))))
     c = TensorAlgebra.conjed(a)
     @test dot(c, conj(b)) ≈ dot(conj(a), conj(b))
     @test dot(conj(b), c) ≈ dot(conj(b), conj(a))
     @test c == conj(a)
     @test conj(a) == c
     @test c != conj(b)
+    @test copy(c) == conj(a)
+    @test copyto!(similar(conj(a)), c) == conj(a)
+    d = TensorAlgebra.conjed(copy(a))
+    @test fill!(d, 2.0) === d
+    @test copy(d) == fill!(similar(conj(a)), 2.0)
 end
 
 # `conj` is routed through `conj.`, so a direct `conj.(a) == conj(a)` check is vacuous. The
