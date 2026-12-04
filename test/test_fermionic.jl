@@ -222,31 +222,35 @@ end
 end
 
 @testset "lazy conj of a fermionic UniqueSectorArray" begin
+    # Reversing two odd legs gives a -1 phase, which elementwise `conj` of the data would miss.
+    sa = UniqueSectorArray(fill(3.0, 1, 1), (fP1, fP1))
+    c = TensorAlgebra.conjed(sa)
+    # Reductions over a sector array index it elementwise.
     with_scalar_indexing() do
-        # Reversing two odd legs gives a -1 phase, which elementwise `conj` of the data would miss.
-        sa = UniqueSectorArray(fill(3.0, 1, 1), (fP1, fP1))
-        c = TensorAlgebra.conjed(sa)
         @test sum(c) ≈ sum(conj(sa)) ≈ -3.0
         @test maximum(abs, c) ≈ 3.0
-        c = TensorAlgebra.conjed(copy(sa))
-        @test fill!(c, 2.0) === c
-        @test copy(c)[1, 1] ≈ 2.0
-        @test parent(c)[1, 1] ≈ -2.0
-
-        # Bosonic sectors carry no sign, so this goes through the parent elementwise.
-        su = UniqueSectorArray(fill(1.0 + 2.0im, 1, 1), (U1(1), U1(1)))
-        c = TensorAlgebra.conjed(su)
-        @test sum(c) ≈ sum(conj(su)) ≈ 1.0 - 2.0im
-        c = TensorAlgebra.conjed(copy(su))
-        @test fill!(c, 2.0im) === c
-        @test parent(c)[1, 1] ≈ -2.0im
     end
+    c = TensorAlgebra.conjed(copy(sa))
+    @test fill!(c, 2.0) === c
+    @test only(GradedArrays.data(copy(c))) ≈ 2.0
+    @test only(GradedArrays.data(parent(c))) ≈ -2.0
+
+    # Bosonic sectors carry no sign, so this goes through the parent elementwise.
+    su = UniqueSectorArray(fill(1.0 + 2.0im, 1, 1), (U1(1), U1(1)))
+    c = TensorAlgebra.conjed(su)
+    with_scalar_indexing() do
+        @test sum(c) ≈ sum(conj(su)) ≈ 1.0 - 2.0im
+    end
+    c = TensorAlgebra.conjed(copy(su))
+    @test fill!(c, 2.0im) === c
+    @test only(GradedArrays.data(parent(c))) ≈ -2.0im
     for s in (fP1, U1(1))
         sa = UniqueSectorArray(randn(ComplexF64, 2, 2), (s, s))
         sb = UniqueSectorArray(randn(ComplexF64, 2, 2), (s, s))
         c = TensorAlgebra.conjed(sa)
         @test dot(c, conj(sb)) ≈ dot(conj(sa), conj(sb))
         @test dot(conj(sb), c) ≈ dot(conj(sb), conj(sa))
+        # `==` of sector arrays compares elementwise.
         with_scalar_indexing() do
             @test c == conj(sa)
             @test c != conj(sb)
