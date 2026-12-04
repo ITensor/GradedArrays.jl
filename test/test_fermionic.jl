@@ -3,13 +3,15 @@ using BlockArrays: Block, blocklengths, blocksize
 using GradedArrays: GradedArray, Sector, U1, UniqueSectorArray, UniqueSectorDelta, dual,
     eachblockstoredindex, eachstructureaxis, fZ2, flip, gradedrange, isdual, sectors,
     structureaxes, with_block_indexing, with_scalar_indexing
-using LinearAlgebra: Diagonal
+using LinearAlgebra: Diagonal, dot
 using Random: randn!
 using TensorAlgebra: TensorAlgebra, MatricizeContract, contract, contractalign,
     contractpermopadd!, matricize, matricizeop, permutedimsop, project, unmatricize,
     unmatricize!, unmatricizeadd!, unproject
 using TensorKitSectors: TensorKitSectors as TKS
 using Test: @test, @test_throws, @testset
+
+include("setup.jl")
 
 const fP0 = fZ2(false)  # even parity
 const fP1 = fZ2(true)   # odd parity
@@ -219,6 +221,65 @@ end
         u1 = U1(1)
         @test conj(UniqueSectorArray(fill(1.0 + 2.0im, 1, 1), (u1, u1)))[1, 1] ≈ 1.0 - 2.0im
     end
+end
+
+@testset "lazy conj of a fermionic UniqueSectorArray" begin
+    # Reversing two odd legs gives a -1 phase, which elementwise `conj` of the data would miss.
+    sa = UniqueSectorArray(fill(3.0, 1, 1), (fP1, fP1))
+    c = TensorAlgebra.conjed(sa)
+    # Reductions over a sector array index it elementwise.
+    with_scalar_indexing() do
+        @test sum(c) ≈ sum(conj(sa)) ≈ -3.0
+        @test maximum(abs, c) ≈ 3.0
+    end
+    c = TensorAlgebra.conjed(copy(sa))
+    @test fill!(c, 2.0) === c
+    @test only(GradedArrays.data(copy(c))) ≈ 2.0
+    @test only(GradedArrays.data(parent(c))) ≈ -2.0
+
+    # Bosonic sectors carry no sign, so this goes through the parent elementwise.
+    su = UniqueSectorArray(fill(1.0 + 2.0im, 1, 1), (U1(1), U1(1)))
+    c = TensorAlgebra.conjed(su)
+    with_scalar_indexing() do
+        @test sum(c) ≈ sum(conj(su)) ≈ 1.0 - 2.0im
+    end
+    c = TensorAlgebra.conjed(copy(su))
+    @test fill!(c, 2.0im) === c
+    @test only(GradedArrays.data(parent(c))) ≈ -2.0im
+    for s in (fP1, U1(1))
+        sa = UniqueSectorArray(randn(ComplexF64, 2, 2), (s, s))
+        sb = UniqueSectorArray(randn(ComplexF64, 2, 2), (s, s))
+        c = TensorAlgebra.conjed(sa)
+        @test dot(c, conj(sb)) ≈ dot(conj(sa), conj(sb))
+        @test dot(conj(sb), c) ≈ dot(conj(sb), conj(sa))
+        # `==` of sector arrays compares elementwise.
+        with_scalar_indexing() do
+            @test c == conj(sa)
+            @test c != conj(sb)
+        end
+    end
+end
+
+@testset "lazy conj of a graded array ($kind, arraytype=$arrayt)" for (kind, g) in (
+            (:fermionic, gradedrange([fP0 => 2, fP1 => 3])),
+            (:bosonic, gradedrange([U1(0) => 2, U1(1) => 3])),
+        ),
+        arrayt in arraytypes
+
+    dev = adapt(arrayt)
+    a = dev(randn_blockdiagonal(ComplexF64, (g, dual(g))))
+    b = dev(randn_blockdiagonal(ComplexF64, (g, dual(g))))
+    c = TensorAlgebra.conjed(a)
+    @test dot(c, conj(b)) ≈ dot(conj(a), conj(b))
+    @test dot(conj(b), c) ≈ dot(conj(b), conj(a))
+    @test c == conj(a)
+    @test conj(a) == c
+    @test c != conj(b)
+    @test copy(c) == conj(a)
+    @test copyto!(similar(conj(a)), c) == conj(a)
+    d = TensorAlgebra.conjed(copy(a))
+    @test fill!(d, 2.0) === d
+    @test copy(d) == fill!(similar(conj(a)), 2.0)
 end
 
 # `conj` is routed through `conj.`, so a direct `conj.(a) == conj(a)` check is vacuous. The
