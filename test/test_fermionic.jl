@@ -3,7 +3,7 @@ using BlockArrays: Block, blocklengths, blocksize
 using GradedArrays: GradedArray, Sector, U1, UniqueSectorArray, UniqueSectorDelta, dual,
     eachblockstoredindex, eachstructureaxis, fZ2, flip, gradedrange, isdual, sectors,
     structureaxes, with_block_indexing, with_scalar_indexing
-using LinearAlgebra: Diagonal
+using LinearAlgebra: Diagonal, dot
 using Random: randn!
 using TensorAlgebra: TensorAlgebra, MatricizeContract, contract, contractalign,
     contractpermopadd!, matricize, matricizeop, permutedimsop, project, unmatricize,
@@ -241,6 +241,31 @@ end
         @test fill!(c, 2.0im) === c
         @test parent(c)[1, 1] ≈ -2.0im
     end
+    for s in (fP1, U1(1))
+        sa = UniqueSectorArray(randn(ComplexF64, 2, 2), (s, s))
+        sb = UniqueSectorArray(randn(ComplexF64, 2, 2), (s, s))
+        c = TensorAlgebra.conjed(sa)
+        @test dot(c, conj(sb)) ≈ dot(conj(sa), conj(sb))
+        @test dot(conj(sb), c) ≈ dot(conj(sb), conj(sa))
+        with_scalar_indexing() do
+            @test c == conj(sa)
+            @test c != conj(sb)
+        end
+    end
+end
+
+@testset "lazy conj of a graded array, == and dot ($kind)" for (kind, g) in (
+        (:fermionic, gradedrange([fP0 => 2, fP1 => 3])),
+        (:bosonic, gradedrange([U1(0) => 2, U1(1) => 3])),
+    )
+    a = randn_blockdiagonal(ComplexF64, (g, dual(g)))
+    b = randn_blockdiagonal(ComplexF64, (g, dual(g)))
+    c = TensorAlgebra.conjed(a)
+    @test dot(c, conj(b)) ≈ dot(conj(a), conj(b))
+    @test dot(conj(b), c) ≈ dot(conj(b), conj(a))
+    @test c == conj(a)
+    @test conj(a) == c
+    @test c != conj(b)
 end
 
 # `conj` is routed through `conj.`, so a direct `conj.(a) == conj(a)` check is vacuous. The

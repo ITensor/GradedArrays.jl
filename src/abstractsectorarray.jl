@@ -151,6 +151,17 @@ function LinearAlgebra.dot(a::AbstractSectorArray, b::AbstractSectorArray)
     return LinearAlgebra.dot(structure(a), structure(b)) *
         LinearAlgebra.dot(data(a), data(b))
 end
+# A lazy conjugate is materialized, which applies the fermionic sign and dualizes the axes.
+function LinearAlgebra.dot(
+        a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}, b::AbstractSectorArray
+    )
+    return LinearAlgebra.dot(copy(a), b)
+end
+function Base.:(==)(
+        a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}, b::AbstractSectorArray
+    )
+    return copy(a) == b
+end
 
 # `norm(A ⊗ B, p) = norm(A, p) * norm(B, p)` for every `p`, including `Inf`.
 function LinearAlgebra.norm(a::AbstractSectorArray, p::Real = 2)

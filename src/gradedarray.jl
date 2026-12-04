@@ -209,6 +209,8 @@ function Base.:(==)(a::GradedArray, b::GradedArray)
     axes(a) == axes(b) || return false
     return matricize(a) == matricize(b, Val(ndims_codomain(a)))
 end
+# A lazy conjugate is materialized, which applies the fermionic sign and dualizes the axes.
+Base.:(==)(a::TA.ConjArray{<:Any, <:Any, <:GradedArray}, b::GradedArray) = copy(a) == b
 
 # ============================  dot  ============================
 # `b` is rematricized to `a`'s split so the coupled blocks line up.
@@ -216,6 +218,9 @@ function LinearAlgebra.dot(a::GradedArray, b::GradedArray)
     axes(a) == axes(b) ||
         throw(DimensionMismatch("dot axes mismatch: a $(axes(a)), b $(axes(b))"))
     return LinearAlgebra.dot(matricize(a), matricize(b, Val(ndims_codomain(a))))
+end
+function LinearAlgebra.dot(a::TA.ConjArray{<:Any, <:Any, <:GradedArray}, b::GradedArray)
+    return LinearAlgebra.dot(copy(a), b)
 end
 
 # `LinearAlgebra.normalize` scalar-indexes to infer its result eltype.
