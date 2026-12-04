@@ -118,6 +118,10 @@ end
 # With fermionic braiding, `conj` carries a leg-reversal sign, so a lazy conjugate is not the
 # elementwise `conj` of its parent's data. Then reduce over the materialized conjugate, and write
 # through `copyto!`, which applies the sign.
+# TODO: Avoid the copy. The conjugate's data is `s * conj(data(parent(a)))` with the sign
+# `s = fermion_permutation_phase(true, structure(parent(a)), perm)` for the identity `perm` (`1`
+# for bosonic sectors), so these could be `mapreduce(x -> f(s * conj(x)), op, data(parent(a)))`
+# and `fill!(data(parent(a)), s * conj(v))`.
 function Base.mapreduce(
         f, op, a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}; kwargs...
     )
@@ -152,6 +156,9 @@ function LinearAlgebra.dot(a::AbstractSectorArray, b::AbstractSectorArray)
         LinearAlgebra.dot(data(a), data(b))
 end
 # A lazy conjugate is materialized, which applies the fermionic sign and dualizes the axes.
+# TODO: Avoid the copy with the same sign `s` as for `mapreduce` and `fill!` above: `dot` is the
+# structural factor times `s * dot(TA.conjed(data(parent(a))), data(b))` (copy-free, BLAS `dotu`
+# for dense data), and `==` compares the structures and `s * conj` of the data with `data(b)`.
 function LinearAlgebra.dot(
         a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}, b::AbstractSectorArray
     )
