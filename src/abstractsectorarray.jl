@@ -4,6 +4,7 @@ using StridedViews: StridedView, isstrided
 # symmetry (`structure`) and the reduced matrix elements (`data`). Its `size` is the full extent of
 # the product, not of the stored data.
 abstract type AbstractSectorArray{T, S, N} <: AbstractArray{T, N} end
+const ConjSectorArray = TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}
 
 sectortype(::Type{<:AbstractSectorArray{T, S}}) where {T, S} = S
 
@@ -132,14 +133,12 @@ end
 # `s = fermion_permutation_phase(true, structure(parent(a)), perm)` for the identity `perm` (`1`
 # for bosonic sectors), so these could be `mapreduce(x -> f(s * conj(x)), op, data(parent(a)))`
 # and `fill!(data(parent(a)), s * conj(v))`.
-function Base.mapreduce(
-        f, op, a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}; kwargs...
-    )
+function Base.mapreduce(f, op, a::ConjSectorArray; kwargs...)
     TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic &&
         return mapreduce(f, op, copy(a); kwargs...)
     return mapreduce(f ∘ conj, op, parent(a); kwargs...)
 end
-function Base.fill!(a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}, v)
+function Base.fill!(a::ConjSectorArray, v)
     TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic &&
         return copyto!(a, fill!(copy(a), v))
     fill!(parent(a), conj(v))
@@ -169,24 +168,16 @@ end
 # TODO: Avoid the copy with the same sign `s` as for `mapreduce` and `fill!` above: `dot` is the
 # structural factor times `s * dot(TA.conjed(data(parent(a))), data(b))` (copy-free, BLAS `dotu`
 # for dense data), and `==` compares the structures and `s * conj` of the data with `data(b)`.
-function LinearAlgebra.dot(
-        a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}, b::AbstractSectorArray
-    )
+function LinearAlgebra.dot(a::ConjSectorArray, b::AbstractSectorArray)
     return LinearAlgebra.dot(copy(a), b)
 end
-function LinearAlgebra.dot(
-        a::AbstractSectorArray, b::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}
-    )
+function LinearAlgebra.dot(a::AbstractSectorArray, b::ConjSectorArray)
     return LinearAlgebra.dot(a, copy(b))
 end
-function Base.:(==)(
-        a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}, b::AbstractSectorArray
-    )
+function Base.:(==)(a::ConjSectorArray, b::AbstractSectorArray)
     return copy(a) == b
 end
-function Base.:(==)(
-        a::AbstractSectorArray, b::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}
-    )
+function Base.:(==)(a::AbstractSectorArray, b::ConjSectorArray)
     return a == copy(b)
 end
 
