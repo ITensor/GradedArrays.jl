@@ -504,17 +504,29 @@ end
         for f in (x -> x .* 2, x -> x .+ x, x -> 2 .* x .+ x)
             r = f(dev(v))
             @test r isa FusedGradedVector
+            @test axes(r) == axes(v)
             @test r.buffer isa arrayt
             @test adapt(Array, r) ≈ f(v)
         end
         for f in (normalize, x -> 1im .* x)
             r = f(dev(b))
+            @test axes(r) == axes(b)
             @test r.buffer isa arrayt
             @test adapt(Array, r) ≈ f(b)
         end
+        @test eltype(1im .* dev(b)) == ComplexF64
+
+        vI = Block(2)
+        r = view(dev(v), vI) .+ view(dev(v), vI)
+        @test r isa GradedArrays.FusedSectorVector
+        @test axes(r) == axes(view(v, vI))
+        @test data(r) isa arrayt
+        @test adapt(Array, data(r)) ≈ 2 .* data(view(v, vI))
 
         bI = first(GradedArrays.eachblockstoredindex(b))
         r = view(dev(b), bI) .* 2
+        @test r isa GradedArrays.FusedSectorMatrix
+        @test axes(r) == axes(view(b, bI))
         @test data(r) isa arrayt
         @test adapt(Array, data(r)) ≈ data(view(b, bI)) .* 2
     end
@@ -629,7 +641,14 @@ end
         S = fusedgradeddiagonal([SU2(0) => randn(2), SU2(1 // 2) => randn(1)])
         out = 2 .* TensorAlgebra.PermutedDims(S, (1, 2))
         @test out isa FusedGradedDiagonal
+        @test axes(out) == axes(S)
         @test diag(out) ≈ 2 .* diag(S)
+
+        # A transposing permutation would put the dual axis first, which fused storage cannot hold.
+        M = matricize(randn((axes(S, 1),), (axes(S, 2),)))
+        @test_throws Exception 2 .* TensorAlgebra.PermutedDims(S, (2, 1))
+        @test_throws Exception 2 .* TensorAlgebra.PermutedDims(M, (2, 1))
+        @test_throws Exception M .+ TensorAlgebra.PermutedDims(M, (2, 1))
     end
 
     @testset "mixed dense/diagonal broadcasting and conj (arraytype=$arrayt)" for arrayt in
@@ -643,6 +662,7 @@ end
         # All-diagonal linear broadcasts stay diagonal (diagonal destination through the
         # generic block loop).
         @test 2 .* S isa FusedGradedDiagonal
+        @test axes(2 .* S) == axes(S)
         @test (2 .* S).diag.buffer isa arrayt
         @test Array(2 .* S) ≈ 2 .* Array(S)
         @test S .+ S isa FusedGradedDiagonal
@@ -654,11 +674,16 @@ end
         @test (M .+ S).buffer isa arrayt
         @test Array(M .+ S) ≈ Array(M) .+ Array(S)
         @test S .+ M isa FusedGradedMatrix
+        @test axes(S .+ M) == axes(M)
         @test (S .+ M).buffer isa arrayt
         @test Array(S .+ M) ≈ Array(S) .+ Array(M)
         @test 2 .* S .+ M isa FusedGradedMatrix
         @test (2 .* S .+ M).buffer isa arrayt
         @test Array(2 .* S .+ M) ≈ 2 .* Array(S) .+ Array(M)
+        r = 1im .* S .+ M
+        @test r isa FusedGradedMatrix{ComplexF64}
+        @test r.buffer isa arrayt
+        @test Array(r) ≈ 1im .* Array(S) .+ Array(M)
 
         # `conj` dualizes the first axis, which fused storage forbids, so it errors for both
         # storage types in the function and broadcast forms; `adjoint` is the valid conjugation.
