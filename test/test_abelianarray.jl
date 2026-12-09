@@ -54,6 +54,12 @@ using Test: @test, @test_throws, @testset
             @test blk isa UniqueSectorArray
             @test data(blk) == data11
             @test structureaxes(blk) == (U1(0), U1(0))
+
+            a[Block(1, 1)] = [2.0 4.0]'
+            @test data(a[Block(1, 1)]) == [2.0 4.0]'
+
+            a[Block(1, 1)] = reshape(5.0:2.0:7.0, 2, 1)
+            @test data(a[Block(1, 1)]) == reshape(5.0:2.0:7.0, 2, 1)
         end
     end
 

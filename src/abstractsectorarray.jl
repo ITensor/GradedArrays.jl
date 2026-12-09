@@ -1,3 +1,5 @@
+using StridedViews: StridedView, isstrided
+
 # A symmetric block that factorizes as the Kronecker product of a structural factor fixed by the
 # symmetry (`structure`) and the reduced matrix elements (`data`). Its `size` is the full extent of
 # the product, not of the stored data.
@@ -59,14 +61,22 @@ function copy_sector!(dest::AbstractSectorArray, src::AbstractSectorArray)
     axes(dest) == axes(src) || throw(
         DimensionMismatch("sector axes mismatch in copy: $(axes(dest)) vs $(axes(src))")
     )
-    copyto!(data(dest), data(src))
+    copy!(data(dest), data(src))
     return dest
 end
 # A plain array is the full array, which equals the reduced data only under unique fusion.
 function copy_sector!(dest::AbstractSectorArray, src::AbstractArray)
     require_unique_fusion(dest)
-    copyto!(data(dest), src)
+    _copy!(data(dest), src)
     return dest
+end
+
+_copy!(dest::AbstractArray, src::AbstractArray) = copy!(dest, src)
+# Strided.jl defines `copy!` only between two `StridedView`s; with a plain source, Base's
+# `copyto_unaliased!` reads it one element at a time.
+function _copy!(dest::StridedView, src::AbstractArray)
+    isstrided(src) || return copy!(dest, src)
+    return copy!(dest, StridedView(src))
 end
 
 Base.copyto!(dest::AbstractSectorArray, src::AbstractSectorArray) = copy_sector!(dest, src)
