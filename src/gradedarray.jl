@@ -215,6 +215,7 @@ end
 # has to run over the unfused blocks, not `matricize`: with fermions the sign differs between the
 # blocks merged into one fused block.
 Base.:(==)(a::TA.ConjArray{<:Any, <:Any, <:GradedArray}, b::GradedArray) = copy(a) == b
+Base.:(==)(a::GradedArray, b::TA.ConjArray{<:Any, <:Any, <:GradedArray}) = a == copy(b)
 
 # ============================  dot  ============================
 # `b` is rematricized to `a`'s split so the coupled blocks line up.
@@ -226,6 +227,9 @@ end
 # TODO: Avoid the copy block by block, like `==` above.
 function LinearAlgebra.dot(a::TA.ConjArray{<:Any, <:Any, <:GradedArray}, b::GradedArray)
     return LinearAlgebra.dot(copy(a), b)
+end
+function LinearAlgebra.dot(a::GradedArray, b::TA.ConjArray{<:Any, <:Any, <:GradedArray})
+    return LinearAlgebra.dot(a, copy(b))
 end
 
 # `LinearAlgebra.normalize` scalar-indexes to infer its result eltype.

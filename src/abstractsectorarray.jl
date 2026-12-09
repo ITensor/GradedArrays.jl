@@ -174,10 +174,20 @@ function LinearAlgebra.dot(
     )
     return LinearAlgebra.dot(copy(a), b)
 end
+function LinearAlgebra.dot(
+        a::AbstractSectorArray, b::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}
+    )
+    return LinearAlgebra.dot(a, copy(b))
+end
 function Base.:(==)(
         a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}, b::AbstractSectorArray
     )
     return copy(a) == b
+end
+function Base.:(==)(
+        a::AbstractSectorArray, b::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}
+    )
+    return a == copy(b)
 end
 
 # `norm(A ⊗ B, p) = norm(A, p) * norm(B, p)` for every `p`, including `Inf`.

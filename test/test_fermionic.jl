@@ -255,6 +255,7 @@ end
         # `==` of sector arrays compares elementwise.
         with_scalar_indexing() do
             @test c == conj(sa)
+            @test conj(sa) == c
             @test c != conj(sb)
         end
     end
