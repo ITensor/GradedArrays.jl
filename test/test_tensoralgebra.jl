@@ -686,7 +686,11 @@ end
 # exchanges the stored codomain/domain axes, so a non-square operand needs a destination with
 # swapped axes rather than a `similar` of itself.
 @testset "fused graded matrix adjoint permute (eltype=$elt, arraytype=$arrayt)" for elt in
-    (Float64, ComplexF64), arrayt in arraytypes
+        (
+            Float64,
+            ComplexF64,
+        ),
+        arrayt in arraytypes
 
     dev = adapt(arrayt)
     g = gradedrange([U1(0) => 2, U1(1) => 3])
