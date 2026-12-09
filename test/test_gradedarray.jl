@@ -452,7 +452,9 @@ end
         end
     end
 
-    @testset "truncation indices are host vectors (arraytype=$arrayt)" for arrayt in arraytypes
+    @testset "truncation indices are host vectors (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
         dev = adapt(arrayt)
         g = gradedrange([U1(0) => 3, U1(1) => 4])
         v = FusedGradedVector([3.0, 1.0, 1.0e-14, 4.0, 1.5, 9.0, 1.0e-14], g)

@@ -88,7 +88,9 @@ include("setup.jl")
         )
     end
 
-    @testset "Base.cat routes through concatenate (arraytype=$arrayt)" for arrayt in arraytypes
+    @testset "Base.cat routes through concatenate (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
         dev = adapt(arrayt)
         a1 = randn(g1, g1)
         a2 = randn(g2, g2)

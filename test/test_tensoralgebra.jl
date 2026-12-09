@@ -431,7 +431,9 @@ end
     @test data(s[Block(2, 2)]) == [6.0 1.0; 1.0 7.0]
 end
 
-@testset "FusedGradedMatrix linear broadcasting (arraytype=$arrayt)" for arrayt in arraytypes
+@testset "FusedGradedMatrix linear broadcasting (arraytype=$arrayt)" for arrayt in
+    arraytypes
+
     dev = adapt(arrayt)
     m = dev(fusedgradedmatrix([U1(0), U1(1)] .=> [[1.0 2.0; 3.0 4.0], [5.0 0.0; 0.0 6.0]]))
     n = dev(fusedgradedmatrix([U1(0), U1(1)] .=> [ones(2, 2), ones(2, 2)]))
