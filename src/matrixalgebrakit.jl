@@ -494,8 +494,7 @@ function MAK.truncate(
         strategy::MAK.TruncationStrategy
     )
     sv = MAK.diagview(S)
-    # The bond axis lengths are host data, so the kept indices are computed on the host.
-    inds = MAK.findtruncated_svd(adapt(Array, sv), strategy)
+    inds = MAK.findtruncated_svd(sv, strategy)
     sdU, sdsv, sdVᴴ = sectordata(U), sectordata(sv), sectordata(Vᴴ)
     sectors_all = collect(keys(sdU))
 
@@ -532,8 +531,7 @@ for f! in (:eigh_trunc!, :eig_trunc!)
             strategy::MAK.TruncationStrategy
         )
         ev = MAK.diagview(D)
-        # The bond axis lengths are host data, so the kept indices are computed on the host.
-        inds = MAK.findtruncated(adapt(Array, ev), strategy)
+        inds = MAK.findtruncated(ev, strategy)
         sdev, sdV = sectordata(ev), sectordata(V)
         sectors_all = collect(keys(sectordata(D)))
 
