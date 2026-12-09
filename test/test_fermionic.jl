@@ -227,22 +227,17 @@ end
     # Reversing two odd legs gives a -1 phase, which elementwise `conj` of the data would miss.
     sa = UniqueSectorArray(fill(3.0, 1, 1), (fP1, fP1))
     c = TensorAlgebra.conjed(sa)
-    # Reductions over a sector array index it elementwise.
-    with_scalar_indexing() do
-        @test sum(c) ≈ sum(conj(sa)) ≈ -3.0
-        @test maximum(abs, c) ≈ 3.0
-    end
+    @test sum(c) ≈ sum(conj(sa)) ≈ -3.0
+    @test maximum(abs, c) ≈ 3.0
     c = TensorAlgebra.conjed(copy(sa))
     @test fill!(c, 2.0) === c
     @test only(GradedArrays.data(copy(c))) ≈ 2.0
     @test only(GradedArrays.data(parent(c))) ≈ -2.0
 
-    # Bosonic sectors carry no sign, so this goes through the parent elementwise.
+    # Bosonic sectors carry no sign, so this reduces the parent directly.
     su = UniqueSectorArray(fill(1.0 + 2.0im, 1, 1), (U1(1), U1(1)))
     c = TensorAlgebra.conjed(su)
-    with_scalar_indexing() do
-        @test sum(c) ≈ sum(conj(su)) ≈ 1.0 - 2.0im
-    end
+    @test sum(c) ≈ sum(conj(su)) ≈ 1.0 - 2.0im
     c = TensorAlgebra.conjed(copy(su))
     @test fill!(c, 2.0im) === c
     @test only(GradedArrays.data(parent(c))) ≈ -2.0im

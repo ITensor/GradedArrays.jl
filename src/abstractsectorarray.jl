@@ -98,6 +98,10 @@ function Base.any(f::Function, A::AbstractSectorArray)
     require_unique_fusion(A)
     return any(f, data(A))
 end
+function Base.mapreduce(f, op, A::AbstractSectorArray; kwargs...)
+    require_unique_fusion(A)
+    return mapreduce(f, op, data(A); kwargs...)
+end
 
 # ========================  Shared utilities  ========================
 
