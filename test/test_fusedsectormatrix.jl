@@ -292,4 +292,12 @@ using Test: @test, @test_throws, @testset
         @test MAK.project_antihermitian!(b) === b
         @test data(b) ≈ (d2 - d2') / 2
     end
+
+    @testset "== compares the sectors and the data" begin
+        d = randn(2, 3)
+        sm = FusedSectorMatrix(d, SU2(1 // 2))
+        @test sm == FusedSectorMatrix(copy(d), SU2(1 // 2))
+        @test sm != FusedSectorMatrix(2 * d, SU2(1 // 2))
+        @test sm != FusedSectorMatrix(copy(d), SU2(3 // 2))
+    end
 end

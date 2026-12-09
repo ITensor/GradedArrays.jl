@@ -164,6 +164,11 @@ function LinearAlgebra.dot(a::AbstractSectorArray, b::AbstractSectorArray)
     return LinearAlgebra.dot(structure(a), structure(b)) *
         LinearAlgebra.dot(data(a), data(b))
 end
+# Equal axes give the same structural factor, so the arrays are equal when their data is.
+function Base.:(==)(a::AbstractSectorArray, b::AbstractSectorArray)
+    axes(a) == axes(b) || return false
+    return data(a) == data(b)
+end
 # A lazy conjugate is materialized, which applies the fermionic sign and dualizes the axes.
 # TODO: Avoid the copy with the same sign `s` as for `mapreduce` and `fill!` above: `dot` is the
 # structural factor times `s * dot(TA.conjed(data(parent(a))), data(b))` (copy-free, BLAS `dotu`

@@ -252,12 +252,9 @@ end
         c = TensorAlgebra.conjed(sa)
         @test dot(c, conj(sb)) ≈ dot(conj(sa), conj(sb))
         @test dot(conj(sb), c) ≈ dot(conj(sb), conj(sa))
-        # `==` of sector arrays compares elementwise.
-        with_scalar_indexing() do
-            @test c == conj(sa)
-            @test conj(sa) == c
-            @test c != conj(sb)
-        end
+        @test c == conj(sa)
+        @test conj(sa) == c
+        @test c != conj(sb)
     end
 end
 
