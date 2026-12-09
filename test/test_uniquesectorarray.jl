@@ -285,6 +285,23 @@ using Test: @test, @test_throws, @testset
         @test structureaxes(ra) == structureaxes(sa)
         @test data(ra) + im * data(ia) ≈ d
     end
+
+    @testset "map and mapreduce act on the data under unique fusion" begin
+        d = [1.0 -2.0; 3.0 -4.0]
+        sa = UniqueSectorArray(d, (U1(1), dual(U1(1))))
+        m = map(x -> x^2 + 1, sa)
+        @test m isa UniqueSectorArray{Float64}
+        @test data(m) == map(x -> x^2 + 1, d)
+        @test structureaxes(m) == structureaxes(sa)
+        @test data(map(>(0), sa)) == (d .> 0)
+        @test sum(sa) == sum(d)
+        @test maximum(abs, sa) == 4.0
+        @test sum(sa; dims = 1) == sum(d; dims = 1)
+
+        sa = UniqueSectorArray(ones(2, 2), (SU2(1 // 2), dual(SU2(1 // 2))))
+        @test_throws ErrorException map(x -> 2x, sa)
+        @test_throws ErrorException sum(sa)
+    end
 end
 
 @testset "UniqueSectorDelta is not a matrix (no `tr`)" begin

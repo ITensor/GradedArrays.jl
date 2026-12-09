@@ -102,6 +102,10 @@ function Base.mapreduce(f, op, A::AbstractSectorArray; kwargs...)
     require_unique_fusion(A)
     return mapreduce(f, op, data(A); kwargs...)
 end
+function Base.map(f, A::AbstractSectorArray)
+    require_unique_fusion(A)
+    return sector_kron(structure(A), map(f, data(A)))
+end
 
 # ========================  Shared utilities  ========================
 
