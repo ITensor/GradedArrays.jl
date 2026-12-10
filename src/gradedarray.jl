@@ -31,6 +31,7 @@ struct GradedArray{
         )
     end
 end
+const ConjGradedArray = TA.ConjArray{<:Any, <:Any, <:GradedArray}
 
 # Wrap a fused graded matrix as a rank-2 `GradedArray`, sharing storage.
 GradedArray(m::AbstractFusedGradedMatrix) = GradedArray(m, axes_codomain(m), axes_domain(m))
@@ -209,12 +210,6 @@ function Base.:(==)(a::GradedArray, b::GradedArray)
     axes(a) == axes(b) || return false
     return matricize(a) == matricize(b, Val(ndims_codomain(a)))
 end
-# A lazy conjugate is materialized, which applies the fermionic sign and dualizes the axes.
-# TODO: Avoid the copy by looping over the stored blocks of both arrays (each a `UniqueSectorArray`)
-# and combining the `AbstractSectorArray` versions per block (`&` for `==`, a sum for `dot`). This
-# has to run over the unfused blocks, not `matricize`: with fermions the sign differs between the
-# blocks merged into one fused block.
-Base.:(==)(a::TA.ConjArray{<:Any, <:Any, <:GradedArray}, b::GradedArray) = copy(a) == b
 
 # ============================  dot  ============================
 # `b` is rematricized to `a`'s split so the coupled blocks line up.
@@ -223,9 +218,30 @@ function LinearAlgebra.dot(a::GradedArray, b::GradedArray)
         throw(DimensionMismatch("dot axes mismatch: a $(axes(a)), b $(axes(b))"))
     return LinearAlgebra.dot(matricize(a), matricize(b, Val(ndims_codomain(a))))
 end
-# TODO: Avoid the copy block by block, like `==` above.
-function LinearAlgebra.dot(a::TA.ConjArray{<:Any, <:Any, <:GradedArray}, b::GradedArray)
-    return LinearAlgebra.dot(copy(a), b)
+# A lazy conjugate is materialized first, since with fermionic sectors its data is not the elementwise
+# `conj` of its parent's data, and graded arrays do not broadcast `==`.
+# TODO: Apply the fermion sign in place to avoid the copies, using the conjugation sign `s` of each
+# sector shared with the permute kernel: compare and multiply `s * conj` of the parent's data. For a
+# `GradedArray` this runs over the unfused blocks, since with fermions the sign differs between the
+# blocks merged into one fused block.
+for (C, A) in ((:ConjSectorArray, :AbstractSectorArray), (:ConjGradedArray, :GradedArray))
+    @eval begin
+        Base.:(==)(a::$C, b::$A) = copy(a) == b
+        Base.:(==)(a::$A, b::$C) = a == copy(b)
+        LinearAlgebra.dot(a::$C, b::$A) = LinearAlgebra.dot(copy(a), b)
+        LinearAlgebra.dot(a::$A, b::$C) = LinearAlgebra.dot(a, copy(b))
+    end
+end
+# With fermionic sectors the fill is written back through `copyto!`, which applies the sign.
+for C in (:ConjSectorArray, :ConjGradedArray)
+    @eval function Base.fill!(a::$C, v)
+        # TODO: Avoid the copy by filling the parent with `conj(v)` and then applying the
+        # conjugation sign of each sector in place, the way `twist!` applies its phases.
+        TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic &&
+            return copyto!(a, fill!(copy(a), v))
+        fill!(parent(a), conj(v))
+        return a
+    end
 end
 
 # `LinearAlgebra.normalize` scalar-indexes to infer its result eltype.
@@ -387,15 +403,6 @@ function LinearAlgebra.lmul!(α::Number, fa::GradedArray)
 end
 LinearAlgebra.norm(fa::GradedArray, p::Real = 2) = LinearAlgebra.norm(matricize(fa), p)
 Base.fill!(fa::GradedArray, v) = (fill!(matricize(fa), v); fa)
-# A fermionic `conj` carries a leg-reversal sign, so write through `copyto!`, which applies it.
-# TODO: Avoid the copy by filling each stored block with the `AbstractSectorArray` version (each
-# block's data gets `s * conj(v)` with that block's sign).
-function Base.fill!(a::TA.ConjArray{<:Any, <:Any, <:GradedArray}, v)
-    TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic &&
-        return copyto!(a, fill!(copy(a), v))
-    fill!(parent(a), conj(v))
-    return a
-end
 Base.iszero(fa::GradedArray) = iszero(matricize(fa))
 
 # ============================  reductions  ============================

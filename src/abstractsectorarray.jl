@@ -4,6 +4,7 @@ using StridedViews: StridedView, isstrided
 # symmetry (`structure`) and the reduced matrix elements (`data`). Its `size` is the full extent of
 # the product, not of the stored data.
 abstract type AbstractSectorArray{T, S, N} <: AbstractArray{T, N} end
+const ConjSectorArray = TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}
 
 sectortype(::Type{<:AbstractSectorArray{T, S}}) where {T, S} = S
 
@@ -97,6 +98,19 @@ function Base.any(f::Function, A::AbstractSectorArray)
     require_unique_fusion(A)
     return any(f, data(A))
 end
+function Base.mapreduce(f, op, A::AbstractSectorArray; dims = :, kwargs...)
+    if !(dims isa Colon)
+        throw(
+            ArgumentError("a sector array can only be reduced over all of its dimensions")
+        )
+    end
+    require_unique_fusion(A)
+    return mapreduce(f, op, data(A); kwargs...)
+end
+function Base.map(f, A::AbstractSectorArray)
+    require_unique_fusion(A)
+    return sector_kron(structure(A), map(f, data(A)))
+end
 
 # ========================  Shared utilities  ========================
 
@@ -125,25 +139,23 @@ function Base.fill!(a::AbstractSectorArray, v)
     return a
 end
 
-# With fermionic braiding, `conj` carries a leg-reversal sign, so a lazy conjugate is not the
-# elementwise `conj` of its parent's data. Then reduce over the materialized conjugate, and write
-# through `copyto!`, which applies the sign.
-# TODO: Avoid the copy. The conjugate's data is `s * conj(data(parent(a)))` with the sign
-# `s = fermion_permutation_phase(true, structure(parent(a)), perm)` for the identity `perm` (`1`
-# for bosonic sectors), so these could be `mapreduce(x -> f(s * conj(x)), op, data(parent(a)))`
-# and `fill!(data(parent(a)), s * conj(v))`.
-function Base.mapreduce(
-        f, op, a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}; kwargs...
-    )
+# With bosonic sectors a lazy conjugate's data is the elementwise `conj` of its parent's data. With
+# fermionic sectors it also carries a leg-reversal sign, so it is materialized first. `==`, `dot`
+# and `fill!` are defined with the graded versions.
+function Base.map(f, a::ConjSectorArray)
+    require_unique_fusion(a)
+    # TODO: Apply the fermion sign in place to avoid the copy, as `map(x -> f(s * conj(x)), ...)`
+    # over the parent's data with the conjugation sign `s` shared with the permute kernel.
+    TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic && return map(f, copy(a))
+    return sector_kron(conj(structure(parent(a))), map(f ∘ conj, data(parent(a))))
+end
+function Base.mapreduce(f, op, a::ConjSectorArray; kwargs...)
+    require_unique_fusion(a)
+    # TODO: Apply the fermion sign in place to avoid the copy, as `x -> f(s * conj(x))` over the
+    # parent's data with the conjugation sign `s` shared with the permute kernel.
     TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic &&
         return mapreduce(f, op, copy(a); kwargs...)
     return mapreduce(f ∘ conj, op, parent(a); kwargs...)
-end
-function Base.fill!(a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}, v)
-    TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic &&
-        return copyto!(a, fill!(copy(a), v))
-    fill!(parent(a), conj(v))
-    return a
 end
 
 # ========================  matrix operations live on the matrix storage types  ========================
@@ -165,19 +177,10 @@ function LinearAlgebra.dot(a::AbstractSectorArray, b::AbstractSectorArray)
     return LinearAlgebra.dot(structure(a), structure(b)) *
         LinearAlgebra.dot(data(a), data(b))
 end
-# A lazy conjugate is materialized, which applies the fermionic sign and dualizes the axes.
-# TODO: Avoid the copy with the same sign `s` as for `mapreduce` and `fill!` above: `dot` is the
-# structural factor times `s * dot(TA.conjed(data(parent(a))), data(b))` (copy-free, BLAS `dotu`
-# for dense data), and `==` compares the structures and `s * conj` of the data with `data(b)`.
-function LinearAlgebra.dot(
-        a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}, b::AbstractSectorArray
-    )
-    return LinearAlgebra.dot(copy(a), b)
-end
-function Base.:(==)(
-        a::TA.ConjArray{<:Any, <:Any, <:AbstractSectorArray}, b::AbstractSectorArray
-    )
-    return copy(a) == b
+# Equal axes give the same structural factor, so the arrays are equal when their data is.
+function Base.:(==)(a::AbstractSectorArray, b::AbstractSectorArray)
+    axes(a) == axes(b) || return false
+    return data(a) == data(b)
 end
 
 # `norm(A ⊗ B, p) = norm(A, p) * norm(B, p)` for every `p`, including `Inf`.

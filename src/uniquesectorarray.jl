@@ -138,12 +138,8 @@ end
 
 # Keeps the codomain/domain split, unlike `conj.(a)`. The permute-add applies the fermionic leg
 # reversal sign, which a bare data `conj` would drop.
-function Base.conj(a::UniqueSectorArray{T, S, N, NC, ND}) where {T, S, N, NC, ND}
-    dest = UniqueSectorArray{T, S, N}(
-        similar(data(a)),
-        a.sectors_codomain, map(!, a.isduals_codomain),
-        a.sectors_domain, map(!, a.isduals_domain)
-    )
+function Base.conj(a::UniqueSectorArray{<:Any, <:Any, <:Any, NC, ND}) where {NC, ND}
+    dest = sector_kron(conj(structure(a)), similar(data(a)))
     TensorAlgebra.bipermutedimsconjadd!(
         dest, true, a, ntuple(identity, Val(NC)), ntuple(i -> NC + i, Val(ND)), true, false
     )
