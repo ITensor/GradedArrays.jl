@@ -116,8 +116,8 @@ V = ElementarySpace(g)
 GradedOneTo(V) == g, ElementarySpace(dual(g)) == dual(V)
 ```
 
-A TensorKit space holds each sector once, in sorted order, so a graded space with repeated or
-unsorted sectors has to be fused with `fusesectors` before it converts.
+A TensorKit space holds each sector once, in sorted order, so converting a graded space with
+repeated or unsorted sectors throws an error.
 
 `TensorKit.TensorMap` converts a graded array to a `TensorMap` with the same codomain and domain,
 and [`GradedArray`](@ref) converts one back. Both conversions copy the data.
