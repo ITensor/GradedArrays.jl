@@ -23,7 +23,6 @@ makedocs(;
         "User Interface" => [
             "Symmetry sectors" => "user_interface/sectors.md",
             "Graded arrays" => "user_interface/graded_arrays.md",
-            "TensorKit compatibility" => "user_interface/tensorkit.md",
         ],
         "Reference" => "reference.md",
         "Internals" => "internals.md",
