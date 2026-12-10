@@ -105,13 +105,14 @@ Graded spaces and graded arrays have counterparts in
 [TensorKit.jl](https://github.com/QuantumKitHub/TensorKit.jl). `TensorKit.ElementarySpace`
 converts a graded space to a TensorKit space, and [`GradedOneTo`](@ref) converts one back.
 
-```@example gradedarrays
-using GradedArrays: GradedOneTo
+```@example tensorkit
+using GradedArrays: GradedOneTo, U1, dual, gradedrange
 using TensorKit: ElementarySpace
+g = gradedrange([U1(0) => 1, U1(1) => 2])
 V = ElementarySpace(g)
 ```
 
-```@example gradedarrays
+```@example tensorkit
 GradedOneTo(V) == g, ElementarySpace(dual(g)) == dual(V)
 ```
 
@@ -121,12 +122,13 @@ unsorted sectors has to be fused with `fusesectors` before it converts.
 `TensorKit.TensorMap` converts a graded array to a `TensorMap` with the same codomain and domain,
 and [`GradedArray`](@ref) converts one back. Both conversions copy the data.
 
-```@example gradedarrays
+```@example tensorkit
 using TensorKit: TensorMap
-t = TensorMap(b)
+a = randn((g,), (g,))
+t = TensorMap(a)
 ```
 
-```@example gradedarrays
+```@example tensorkit
 using GradedArrays: GradedArray
-GradedArray(t) == b
+GradedArray(t) == a
 ```
