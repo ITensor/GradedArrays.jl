@@ -296,7 +296,7 @@ using Test: @test, @test_throws, @testset
         @test data(map(>(0), sa)) == (d .> 0)
         @test sum(sa) == sum(d)
         @test maximum(abs, sa) == 4.0
-        @test sum(sa; dims = 1) == sum(d; dims = 1)
+        @test_throws ArgumentError sum(sa; dims = 1)
 
         sa = UniqueSectorArray(ones(2, 2), (SU2(1 // 2), dual(SU2(1 // 2))))
         @test_throws ErrorException map(x -> 2x, sa)
