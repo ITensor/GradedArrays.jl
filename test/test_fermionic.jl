@@ -250,6 +250,10 @@ end
         @test c == conj(sa)
         @test conj(sa) == c
         @test c != conj(sb)
+        m = map(abs2, c)
+        @test m == map(abs2, conj(sa))
+        @test axes(m) == axes(conj(sa))
+        @test map(x -> 2x, c) == 2 * conj(sa)
     end
 end
 

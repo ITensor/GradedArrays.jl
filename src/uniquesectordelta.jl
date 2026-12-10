@@ -59,6 +59,14 @@ TensorAlgebra.ndims_codomain(d::UniqueSectorDelta) = length(d.sectors_codomain)
 TensorAlgebra.ndims_domain(d::UniqueSectorDelta) = length(d.sectors_domain)
 TensorAlgebra.hasbipartition(::UniqueSectorDelta) = true
 
+# Dualizes every leg. A fermionic sign goes on the data, not on the structure.
+function Base.conj(d::UniqueSectorDelta{T, S, N, NC, ND}) where {T, S, N, NC, ND}
+    return UniqueSectorDelta{T, S, N, NC, ND}(
+        d.sectors_codomain, map(!, d.isduals_codomain),
+        d.sectors_domain, map(!, d.isduals_domain)
+    )
+end
+
 # ========================  AbstractArray interface  ========================
 
 Base.@propagate_inbounds function Base.getindex(
