@@ -97,9 +97,11 @@ end
 # ========================  sector array unmatricize  ========================
 
 # `unmatricize` receives the domain axes un-dualized.
-for M in (:AbstractSectorDelta, :AbstractSectorArray)
+for (M, Ax) in
+    ((:AbstractSectorDelta, :OrientedSector), (:AbstractSectorArray, :SectorOneTo))
     @eval function TensorAlgebra.isoutputview(
-            ::typeof(unmatricize), m::$M{<:Any, <:Any, 2}, codomain_axes, domain_axes
+            ::typeof(unmatricize), m::$M{<:Any, <:Any, 2},
+            codomain_axes::Tuple{Vararg{$Ax}}, domain_axes::Tuple{Vararg{$Ax}}
         )
         return true
     end

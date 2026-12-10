@@ -608,7 +608,7 @@ function TensorAlgebra.check_input(
 end
 
 function TensorAlgebra.isoutputview(
-        ::typeof(unmatricize), m::FusedGradedMatrix, axes_codomain, axes_domain
+        ::typeof(unmatricize), m::FusedGradedMatrix, axes_codomain::Tuple, axes_domain::Tuple
     )
     return true
 end
