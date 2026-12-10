@@ -220,9 +220,10 @@ function LinearAlgebra.dot(a::GradedArray, b::GradedArray)
 end
 # A lazy conjugate is materialized first, since with fermionic sectors its data is not the elementwise
 # `conj` of its parent's data. `fill!` writes back through `copyto!`, which applies the sign.
-# TODO: Avoid the copies with the conjugation sign of each sector, shared with the permute kernel.
-# For a `GradedArray` this runs over the unfused blocks, since with fermions the sign differs
-# between the blocks merged into one fused block.
+# TODO: Apply the fermion sign in place to avoid the copies, using the conjugation sign `s` of each
+# sector shared with the permute kernel: compare and multiply `s * conj` of the parent's data, and
+# fill the parent's data with `s * conj(v)`. For a `GradedArray` this runs over the unfused blocks,
+# since with fermions the sign differs between the blocks merged into one fused block.
 for (C, A) in ((:ConjSectorArray, :AbstractSectorArray), (:ConjGradedArray, :GradedArray))
     @eval begin
         Base.:(==)(a::$C, b::$A) = copy(a) == b

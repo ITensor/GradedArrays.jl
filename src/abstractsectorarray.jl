@@ -142,14 +142,16 @@ end
 # With bosonic sectors a lazy conjugate's data is the elementwise `conj` of its parent's data. With
 # fermionic sectors it also carries a leg-reversal sign, so it is materialized first. `==`, `dot`
 # and `fill!` are defined with the graded versions.
-# TODO: Avoid the fermionic copy with the conjugation sign of the sector, shared with the permute
-# kernel.
 function Base.map(f, a::ConjSectorArray)
+    # TODO: Apply the fermion sign in place to avoid the copy, as `map(x -> f(s * conj(x)), ...)`
+    # over the parent's data with the conjugation sign `s` shared with the permute kernel.
     TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic && return map(f, copy(a))
     require_unique_fusion(a)
     return sector_kron(conj(structure(parent(a))), map(f ∘ conj, data(parent(a))))
 end
 function Base.mapreduce(f, op, a::ConjSectorArray; kwargs...)
+    # TODO: Apply the fermion sign in place to avoid the copy, as `x -> f(s * conj(x))` over the
+    # parent's data with the conjugation sign `s` shared with the permute kernel.
     TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic &&
         return mapreduce(f, op, copy(a); kwargs...)
     return mapreduce(f ∘ conj, op, parent(a); kwargs...)
