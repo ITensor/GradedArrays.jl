@@ -210,13 +210,6 @@ function Base.:(==)(a::GradedArray, b::GradedArray)
     axes(a) == axes(b) || return false
     return matricize(a) == matricize(b, Val(ndims_codomain(a)))
 end
-# A lazy conjugate is materialized, which applies the fermionic sign and dualizes the axes.
-# TODO: Avoid the copy by looping over the stored blocks of both arrays (each a `UniqueSectorArray`)
-# and combining the `AbstractSectorArray` versions per block (`&` for `==`, a sum for `dot`). This
-# has to run over the unfused blocks, not `matricize`: with fermions the sign differs between the
-# blocks merged into one fused block.
-Base.:(==)(a::ConjGradedArray, b::GradedArray) = copy(a) == b
-Base.:(==)(a::GradedArray, b::ConjGradedArray) = a == copy(b)
 
 # ============================  dot  ============================
 # `b` is rematricized to `a`'s split so the coupled blocks line up.
@@ -225,12 +218,19 @@ function LinearAlgebra.dot(a::GradedArray, b::GradedArray)
         throw(DimensionMismatch("dot axes mismatch: a $(axes(a)), b $(axes(b))"))
     return LinearAlgebra.dot(matricize(a), matricize(b, Val(ndims_codomain(a))))
 end
-# TODO: Avoid the copy block by block, like `==` above.
-function LinearAlgebra.dot(a::ConjGradedArray, b::GradedArray)
-    return LinearAlgebra.dot(copy(a), b)
-end
-function LinearAlgebra.dot(a::GradedArray, b::ConjGradedArray)
-    return LinearAlgebra.dot(a, copy(b))
+# A lazy conjugate is materialized first, since with fermionic sectors its data is not the elementwise
+# `conj` of its parent's data. `fill!` writes back through `copyto!`, which applies the sign.
+# TODO: Avoid the copies with the conjugation sign of each sector, shared with the permute kernel.
+# For a `GradedArray` this runs over the unfused blocks, since with fermions the sign differs
+# between the blocks merged into one fused block.
+for (C, A) in ((:ConjSectorArray, :AbstractSectorArray), (:ConjGradedArray, :GradedArray))
+    @eval begin
+        Base.:(==)(a::$C, b::$A) = copy(a) == b
+        Base.:(==)(a::$A, b::$C) = a == copy(b)
+        LinearAlgebra.dot(a::$C, b::$A) = LinearAlgebra.dot(copy(a), b)
+        LinearAlgebra.dot(a::$A, b::$C) = LinearAlgebra.dot(a, copy(b))
+        Base.fill!(a::$C, v) = copyto!(a, fill!(copy(a), v))
+    end
 end
 
 # `LinearAlgebra.normalize` scalar-indexes to infer its result eltype.
@@ -392,15 +392,6 @@ function LinearAlgebra.lmul!(α::Number, fa::GradedArray)
 end
 LinearAlgebra.norm(fa::GradedArray, p::Real = 2) = LinearAlgebra.norm(matricize(fa), p)
 Base.fill!(fa::GradedArray, v) = (fill!(matricize(fa), v); fa)
-# A fermionic `conj` carries a leg-reversal sign, so write through `copyto!`, which applies it.
-# TODO: Avoid the copy by filling each stored block with the `AbstractSectorArray` version (each
-# block's data gets `s * conj(v)` with that block's sign).
-function Base.fill!(a::ConjGradedArray, v)
-    TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic &&
-        return copyto!(a, fill!(copy(a), v))
-    fill!(parent(a), conj(v))
-    return a
-end
 Base.iszero(fa::GradedArray) = iszero(matricize(fa))
 
 # ============================  reductions  ============================

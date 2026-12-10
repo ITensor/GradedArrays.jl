@@ -139,24 +139,11 @@ function Base.fill!(a::AbstractSectorArray, v)
     return a
 end
 
-# With fermionic braiding, `conj` carries a leg-reversal sign, so a lazy conjugate is not the
-# elementwise `conj` of its parent's data. Then reduce over the materialized conjugate, and write
-# through `copyto!`, which applies the sign.
-# TODO: Avoid the copy. The conjugate's data is `s * conj(data(parent(a)))` with the sign
-# `s = fermion_permutation_phase(true, structure(parent(a)), perm)` for the identity `perm` (`1`
-# for bosonic sectors), so these could be `mapreduce(x -> f(s * conj(x)), op, data(parent(a)))`
-# and `fill!(data(parent(a)), s * conj(v))`.
-function Base.mapreduce(f, op, a::ConjSectorArray; kwargs...)
-    TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic &&
-        return mapreduce(f, op, copy(a); kwargs...)
-    return mapreduce(f ∘ conj, op, parent(a); kwargs...)
-end
-function Base.fill!(a::ConjSectorArray, v)
-    TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic &&
-        return copyto!(a, fill!(copy(a), v))
-    fill!(parent(a), conj(v))
-    return a
-end
+# A lazy conjugate is materialized first, since with fermionic sectors its data is not the elementwise
+# `conj` of its parent's data. `==`, `dot` and `fill!` are defined with the graded versions.
+# TODO: Avoid the copy with the conjugation sign of the sector, shared with the permute kernel.
+Base.map(f, a::ConjSectorArray) = map(f, copy(a))
+Base.mapreduce(f, op, a::ConjSectorArray; kwargs...) = mapreduce(f, op, copy(a); kwargs...)
 
 # ========================  matrix operations live on the matrix storage types  ========================
 # Otherwise these fall through to the generic `AbstractArray` methods, which scalar-index into a
@@ -181,22 +168,6 @@ end
 function Base.:(==)(a::AbstractSectorArray, b::AbstractSectorArray)
     axes(a) == axes(b) || return false
     return data(a) == data(b)
-end
-# A lazy conjugate is materialized, which applies the fermionic sign and dualizes the axes.
-# TODO: Avoid the copy with the same sign `s` as for `mapreduce` and `fill!` above: `dot` is the
-# structural factor times `s * dot(TA.conjed(data(parent(a))), data(b))` (copy-free, BLAS `dotu`
-# for dense data), and `==` compares the structures and `s * conj` of the data with `data(b)`.
-function LinearAlgebra.dot(a::ConjSectorArray, b::AbstractSectorArray)
-    return LinearAlgebra.dot(copy(a), b)
-end
-function LinearAlgebra.dot(a::AbstractSectorArray, b::ConjSectorArray)
-    return LinearAlgebra.dot(a, copy(b))
-end
-function Base.:(==)(a::ConjSectorArray, b::AbstractSectorArray)
-    return copy(a) == b
-end
-function Base.:(==)(a::AbstractSectorArray, b::ConjSectorArray)
-    return a == copy(b)
 end
 
 # `norm(A ⊗ B, p) = norm(A, p) * norm(B, p)` for every `p`, including `Inf`.
