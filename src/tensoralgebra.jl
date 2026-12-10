@@ -9,7 +9,7 @@ axis_codomain(a::AbstractArray) = only(axes_codomain(a))
 axis_domain(a::AbstractArray) = only(axes_domain(a))
 axis(a::AbstractArray) = only(axes(a))
 
-# Scaling keeps the codomain/domain split of the operand, while a sum or a `PermutedDims` puts all
+# Scaling keeps the codomain/domain split of the operand, while a sum or a permuted operand puts all
 # axes in the codomain.
 biaxes(a::TA.LinearBroadcasted) = bispace(axes_codomain(a), axes_domain(a))
 biaxes(a::TA.PermutedDims) = bispace(axes_codomain(a), axes_domain(a))
@@ -21,6 +21,8 @@ axes_codomain(a::TA.AddBroadcasted) = axes(a)
 axes_domain(a::TA.AddBroadcasted) = ()
 axes_codomain(a::TA.PermutedDims) = axes(a)
 axes_domain(a::TA.PermutedDims) = ()
+axes_codomain(a::TA.PermutedDimsArray) = axes(a)
+axes_domain(a::TA.PermutedDimsArray) = ()
 
 function tensor_product(r1, r2, r3, rs...)
     return tensor_product(tensor_product(r1, r2), r3, rs...)

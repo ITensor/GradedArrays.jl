@@ -628,27 +628,32 @@ end
         @test back(a + c) ≈ back(a) + back(c)
     end
 
-    @testset "broadcasting through a PermutedDims operand" begin
-        # ITensorBase wraps by-name-aligned operands in `TensorAlgebra.PermutedDims`, so `similar`
-        # looks through it; a single wrapped operand would otherwise leave the operand filter empty.
+    @testset "broadcasting through a $wrap_permuted operand" for wrap_permuted in
+        (
+            TensorAlgebra.PermutedDims,
+            TensorAlgebra.PermutedDimsArray,
+        )
+
+        # ITensorBase wraps by-name-aligned operands in a permuted wrapper, so `similar` looks
+        # through it, since a single wrapped operand would otherwise leave the operand filter empty.
         i = gradedrange([SU2(0) => 1, SU2(1 // 2) => 1])
         j = gradedrange([SU2(0) => 2, SU2(1 // 2) => 1])
         a = randn((i,), (j,))
         b = randn((i,), (j,))
-        @test 2 .* TensorAlgebra.PermutedDims(a, (1, 2)) isa GradedArray
-        @test a .+ TensorAlgebra.PermutedDims(b, (1, 2)) isa GradedArray
+        @test 2 .* wrap_permuted(a, (1, 2)) isa GradedArray
+        @test a .+ wrap_permuted(b, (1, 2)) isa GradedArray
 
         S = fusedgradeddiagonal([SU2(0) => randn(2), SU2(1 // 2) => randn(1)])
-        out = 2 .* TensorAlgebra.PermutedDims(S, (1, 2))
+        out = 2 .* wrap_permuted(S, (1, 2))
         @test out isa FusedGradedDiagonal
         @test axes(out) == axes(S)
         @test diag(out) ≈ 2 .* diag(S)
 
         # A transposing permutation would put the dual axis first, which fused storage cannot hold.
         M = matricize(randn((axes(S, 1),), (axes(S, 2),)))
-        @test_throws Exception 2 .* TensorAlgebra.PermutedDims(S, (2, 1))
-        @test_throws Exception 2 .* TensorAlgebra.PermutedDims(M, (2, 1))
-        @test_throws Exception M .+ TensorAlgebra.PermutedDims(M, (2, 1))
+        @test_throws Exception 2 .* wrap_permuted(S, (2, 1))
+        @test_throws Exception 2 .* wrap_permuted(M, (2, 1))
+        @test_throws Exception M .+ wrap_permuted(M, (2, 1))
     end
 
     @testset "mixed dense/diagonal broadcasting and conj (arraytype=$arrayt)" for arrayt in
