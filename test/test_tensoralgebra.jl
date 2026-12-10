@@ -747,7 +747,10 @@ end
     a_copy = TensorAlgebra.unmatricizecopy(m, (r, r), (r,))
     @test a_copy isa GradedArray
     @test a_copy ≈ a
+    @test TensorAlgebra.datatype(a_copy) <: arrayt
     # A lazy adjoint has no buffer to reshape, so it copies.
     @test !TensorAlgebra.isoutputview(unmatricize, m', (r,), (r, r))
-    @test TensorAlgebra.unmatricizecopy(m', (r,), (r, r)) ≈ unmatricize(m', (r,), (r, r))
+    a_copy = TensorAlgebra.unmatricizecopy(m', (r,), (r, r))
+    @test a_copy ≈ unmatricize(m', (r,), (r, r))
+    @test TensorAlgebra.datatype(a_copy) <: arrayt
 end
