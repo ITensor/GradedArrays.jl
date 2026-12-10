@@ -753,4 +753,20 @@ end
     a_copy = TensorAlgebra.unmatricizecopy(m', (r,), (r, r))
     @test a_copy ≈ unmatricize(m', (r,), (r, r))
     @test TensorAlgebra.datatype(a_copy) <: arrayt
+
+    # A sector array is a view exactly when its data is.
+    sa = UniqueSectorArray(dev(randn(2, 3)), (U1(0), dual(U1(0))))
+    ax_codomain = (axes(sa, 1),)
+    ax_domain = (dual(axes(sa, 2)),)
+    @test TensorAlgebra.isoutputview(unmatricize, sa, ax_codomain, ax_domain)
+    sa_view = TensorAlgebra.unmatricizeview(sa, ax_codomain, ax_domain)
+    @test sa_view == sa
+    @test Base.mightalias(data(sa_view), data(sa))
+    sat = UniqueSectorArray(
+        transpose(dev(randn(3, 2))), (U1(0), dual(U1(0)))
+    )
+    @test !TensorAlgebra.isoutputview(unmatricize, sat, ax_codomain, ax_domain)
+    sat_copy = TensorAlgebra.unmatricizecopy(sat, ax_codomain, ax_domain)
+    @test sat_copy == sat
+    @test data(sat_copy) isa arrayt{Float64, 2}
 end

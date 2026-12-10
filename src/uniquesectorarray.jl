@@ -107,11 +107,13 @@ function Base.view(
 end
 
 function Base.similar(
-        ::UniqueSectorArray,
+        a::UniqueSectorArray,
         ::Type{T},
         axes::Tuple{SectorOneTo, Vararg{SectorOneTo}}
     ) where {T}
-    return UniqueSectorArray{T}(undef, axes)
+    return UniqueSectorArray(
+        similar(data(a), T, data.(axes)), UniqueSectorDelta{T}(structure.(axes))
+    )
 end
 
 function Base.convert(
