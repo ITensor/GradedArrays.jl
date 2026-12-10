@@ -628,7 +628,7 @@ end
         @test back(a + c) ≈ back(a) + back(c)
     end
 
-    @testset "broadcasting through a $wrap operand" for wrap in
+    @testset "broadcasting through a $wrap_permuted operand" for wrap_permuted in
         (
             TensorAlgebra.PermutedDims,
             TensorAlgebra.PermutedDimsArray,
@@ -640,20 +640,20 @@ end
         j = gradedrange([SU2(0) => 2, SU2(1 // 2) => 1])
         a = randn((i,), (j,))
         b = randn((i,), (j,))
-        @test 2 .* wrap(a, (1, 2)) isa GradedArray
-        @test a .+ wrap(b, (1, 2)) isa GradedArray
+        @test 2 .* wrap_permuted(a, (1, 2)) isa GradedArray
+        @test a .+ wrap_permuted(b, (1, 2)) isa GradedArray
 
         S = fusedgradeddiagonal([SU2(0) => randn(2), SU2(1 // 2) => randn(1)])
-        out = 2 .* wrap(S, (1, 2))
+        out = 2 .* wrap_permuted(S, (1, 2))
         @test out isa FusedGradedDiagonal
         @test axes(out) == axes(S)
         @test diag(out) ≈ 2 .* diag(S)
 
         # A transposing permutation would put the dual axis first, which fused storage cannot hold.
         M = matricize(randn((axes(S, 1),), (axes(S, 2),)))
-        @test_throws Exception 2 .* wrap(S, (2, 1))
-        @test_throws Exception 2 .* wrap(M, (2, 1))
-        @test_throws Exception M .+ wrap(M, (2, 1))
+        @test_throws Exception 2 .* wrap_permuted(S, (2, 1))
+        @test_throws Exception 2 .* wrap_permuted(M, (2, 1))
+        @test_throws Exception M .+ wrap_permuted(M, (2, 1))
     end
 
     @testset "mixed dense/diagonal broadcasting and conj (arraytype=$arrayt)" for arrayt in
