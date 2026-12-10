@@ -97,15 +97,29 @@ end
 # ========================  sector array unmatricize  ========================
 
 # `unmatricize` receives the domain axes un-dualized.
-function TensorAlgebra.unmatricize(
+function TensorAlgebra.isoutputview(
+        ::typeof(unmatricize),
+        m::Union{AbstractSectorDelta{<:Any, <:Any, 2}, AbstractSectorArray{<:Any, <:Any, 2}},
+        codomain_axes, domain_axes
+    )
+    return true
+end
+function TensorAlgebra.unmatricizeview(
         m::AbstractSectorDelta{<:Any, <:Any, 2},
         codomain_axes::Tuple{Vararg{OrientedSector}},
         domain_axes::Tuple{Vararg{OrientedSector}}
     )
     return UniqueSectorDelta{eltype(m)}((codomain_axes..., conj.(domain_axes)...))
 end
-
 function TensorAlgebra.unmatricize(
+        m::AbstractSectorDelta{<:Any, <:Any, 2},
+        codomain_axes::Tuple{Vararg{OrientedSector}},
+        domain_axes::Tuple{Vararg{OrientedSector}}
+    )
+    return TensorAlgebra.unmatricizeview(m, codomain_axes, domain_axes)
+end
+
+function TensorAlgebra.unmatricizeview(
         m::AbstractSectorArray{<:Any, <:Any, 2},
         codomain_axes::Tuple{Vararg{SectorOneTo}},
         domain_axes::Tuple{Vararg{SectorOneTo}}
@@ -121,6 +135,13 @@ function TensorAlgebra.unmatricize(
         data.(domain_axes)
     )
     return UniqueSectorArray(mdata, msectors)
+end
+function TensorAlgebra.unmatricize(
+        m::AbstractSectorArray{<:Any, <:Any, 2},
+        codomain_axes::Tuple{Vararg{SectorOneTo}},
+        domain_axes::Tuple{Vararg{SectorOneTo}}
+    )
+    return TensorAlgebra.unmatricizeview(m, codomain_axes, domain_axes)
 end
 
 # ========================  adjoint fused graded unmatricize  ========================

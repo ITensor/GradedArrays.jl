@@ -733,3 +733,21 @@ end
     @test hasbipartition(UniqueSectorDelta{Float64}((U1(0), dual(U1(0)))))
     @test !hasbipartition(randn(2, 3))
 end
+
+@testset "unmatricize view and copy hooks (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
+    r = gradedrange([U1(0) => 1, U1(1) => 2])
+    a = dev(randn!(zeros(Float64, (r, r, dual(r)))))
+    m = matricize(a, (1, 2), (3,))
+    @test TensorAlgebra.isoutputview(unmatricize, m, (r, r), (r,))
+    a_view = TensorAlgebra.unmatricizeview(m, (r, r), (r,))
+    @test a_view isa GradedArray
+    @test a_view ≈ a
+    @test unmatricize(m, (r, r), (r,)) ≈ a
+    a_copy = TensorAlgebra.unmatricizecopy(m, (r, r), (r,))
+    @test a_copy isa GradedArray
+    @test a_copy ≈ a
+    # A lazy adjoint has no buffer to reshape, so it copies.
+    @test !TensorAlgebra.isoutputview(unmatricize, m', (r,), (r, r))
+    @test TensorAlgebra.unmatricizecopy(m', (r,), (r, r)) ≈ unmatricize(m', (r,), (r, r))
+end
