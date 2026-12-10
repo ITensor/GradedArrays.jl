@@ -219,18 +219,28 @@ function LinearAlgebra.dot(a::GradedArray, b::GradedArray)
     return LinearAlgebra.dot(matricize(a), matricize(b, Val(ndims_codomain(a))))
 end
 # A lazy conjugate is materialized first, since with fermionic sectors its data is not the elementwise
-# `conj` of its parent's data. `fill!` writes back through `copyto!`, which applies the sign.
+# `conj` of its parent's data, and graded arrays do not broadcast `==`.
 # TODO: Apply the fermion sign in place to avoid the copies, using the conjugation sign `s` of each
-# sector shared with the permute kernel: compare and multiply `s * conj` of the parent's data, and
-# fill the parent's data with `s * conj(v)`. For a `GradedArray` this runs over the unfused blocks,
-# since with fermions the sign differs between the blocks merged into one fused block.
+# sector shared with the permute kernel: compare and multiply `s * conj` of the parent's data. For a
+# `GradedArray` this runs over the unfused blocks, since with fermions the sign differs between the
+# blocks merged into one fused block.
 for (C, A) in ((:ConjSectorArray, :AbstractSectorArray), (:ConjGradedArray, :GradedArray))
     @eval begin
         Base.:(==)(a::$C, b::$A) = copy(a) == b
         Base.:(==)(a::$A, b::$C) = a == copy(b)
         LinearAlgebra.dot(a::$C, b::$A) = LinearAlgebra.dot(copy(a), b)
         LinearAlgebra.dot(a::$A, b::$C) = LinearAlgebra.dot(a, copy(b))
-        Base.fill!(a::$C, v) = copyto!(a, fill!(copy(a), v))
+    end
+end
+# With fermionic sectors the fill is written back through `copyto!`, which applies the sign.
+for C in (:ConjSectorArray, :ConjGradedArray)
+    @eval function Base.fill!(a::$C, v)
+        # TODO: Avoid the copy by filling the parent with `conj(v)` and then applying the
+        # conjugation sign of each sector in place, the way `twist!` applies its phases.
+        TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic &&
+            return copyto!(a, fill!(copy(a), v))
+        fill!(parent(a), conj(v))
+        return a
     end
 end
 
