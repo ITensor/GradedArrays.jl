@@ -97,12 +97,12 @@ end
 # ========================  sector array unmatricize  ========================
 
 # `unmatricize` receives the domain axes un-dualized.
-function TensorAlgebra.isoutputview(
-        ::typeof(unmatricize),
-        m::Union{AbstractSectorDelta{<:Any, <:Any, 2}, AbstractSectorArray{<:Any, <:Any, 2}},
-        codomain_axes, domain_axes
-    )
-    return true
+for M in (:AbstractSectorDelta, :AbstractSectorArray)
+    @eval function TensorAlgebra.isoutputview(
+            ::typeof(unmatricize), m::$M{<:Any, <:Any, 2}, codomain_axes, domain_axes
+        )
+        return true
+    end
 end
 function TensorAlgebra.unmatricizeview(
         m::AbstractSectorDelta{<:Any, <:Any, 2},
