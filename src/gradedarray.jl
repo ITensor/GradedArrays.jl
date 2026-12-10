@@ -669,7 +669,7 @@ function TensorAlgebra.allocate_output(
         ::typeof(unmatricize), m::AbstractFusedGradedMatrix, axes_codomain::Tuple,
         axes_domain::Tuple
     )
-    dest = FusedGradedMatrix{eltype(m)}(undef, axis_codomain(m), axis_domain(m))
+    dest = similar(m, eltype(m), axis_codomain(m), axis_domain(m))
     check_input(unmatricize, dest, axes_codomain, axes_domain)
     return GradedArray(dest, axes_codomain, axes_domain)
 end
