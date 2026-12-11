@@ -111,6 +111,38 @@ end
     end
 end
 
+@testset "permute algorithms (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
+    native = TensorAlgebra.NativePermute()
+    tensoroperations = TensorAlgebra.TensorOperationsPermute()
+
+    g = gradedrange([U1(0) => 1, U1(1) => 2])
+    a = dev(randn((g,), (g,)))
+    @test TensorAlgebra.select_algorithm(
+        TensorAlgebra.bipermutedimsconjadd!, nothing, (a, a)
+    ) === tensoroperations
+    dest = permutedims(a, (2, 1))
+    expected = copy(dest)
+    fill!(dest, 0)
+    TensorAlgebra.permutedims!(dest, a, (2, 1); alg = tensoroperations)
+    @test dest ≈ expected
+
+    s = dev(UniqueSectorArray(randn!(Matrix{Float64}(undef, 3, 2)), (U1(0), dual(U1(1)))))
+    @test TensorAlgebra.select_algorithm(
+        TensorAlgebra.bipermutedimsconjadd!, nothing, (s, s)
+    ) === native
+    dest = permutedims(s, (2, 1))
+    expected = copy(dest)
+    fill!(dest, 0)
+    TensorAlgebra.permutedims!(dest, s, (2, 1); alg = native)
+    @test Array(dest) ≈ Array(expected)
+
+    m = dev(fusedgradedmatrix([U1(0), U1(1)] .=> [[1.0 2.0; 3.0 4.0], [5.0 0.0; 0.0 6.0]]))
+    dest = similar(m)
+    TensorAlgebra.permutedims!(dest, m, (1, 2); alg = native)
+    @test dest == m
+end
+
 @testset "graded array linear broadcasting" begin
     g1 = gradedrange([U1(0) => 2, U1(1) => 3])
     g2 = gradedrange([U1(0) => 1, U1(-1) => 2])

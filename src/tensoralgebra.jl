@@ -171,6 +171,7 @@ end
 # ========================  bipermutedimsconjadd!  ========================
 
 function TensorAlgebra.bipermutedimsconjadd!(
+        alg::TensorAlgebra.NativePermute,
         y::AbstractSectorArray, isconj::Bool, x::AbstractSectorArray,
         perm_codomain, perm_domain,
         α::Number, β::Number
@@ -191,7 +192,7 @@ function TensorAlgebra.bipermutedimsconjadd!(
         fermion_bend_phase(sx, src_domain_legs) *
         fermion_bend_phase(sx, dest_domain_legs)
     bipermutedimsconjadd!(
-        data(y), isconj, data(x), perm_codomain, perm_domain, phase * α, β
+        data(y), isconj, data(x), perm_codomain, perm_domain, phase * α, β; alg
     )
     return y
 end
@@ -210,12 +211,13 @@ StridedViews.StridedView(a::UniqueSectorArray) = StridedViews.StridedView(data(a
 
 # Under unique fusion the reduced data is the dense array.
 function TensorAlgebra.bipermutedimsconjadd!(
+        alg::TensorAlgebra.NativePermute,
         y::AbstractArray, isconj::Bool, x::AbstractSectorArray,
         perm_codomain, perm_domain,
         α::Number, β::Number
     )
     require_unique_fusion(x)
-    bipermutedimsconjadd!(y, isconj, data(x), perm_codomain, perm_domain, α, β)
+    bipermutedimsconjadd!(y, isconj, data(x), perm_codomain, perm_domain, α, β; alg)
     return y
 end
 function TensorAlgebra.bipermutedimsopadd!(
@@ -229,6 +231,7 @@ function TensorAlgebra.bipermutedimsopadd!(
 end
 
 function TensorAlgebra.bipermutedimsconjadd!(
+        alg::TensorAlgebra.NativePermute,
         y::AbstractFusedGradedArray{<:Any, <:Any, N}, isconj::Bool,
         x::AbstractFusedGradedArray{<:Any, <:Any, N},
         perm_codomain, perm_domain,
@@ -251,7 +254,7 @@ function TensorAlgebra.bipermutedimsconjadd!(
         b_dest = Block(ntuple(i -> b[(perm_codomain..., perm_domain...)[i]], N))
         y_b = view(y, Tuple(b_dest)...)
         x_b = x[bI]
-        bipermutedimsconjadd!(y_b, isconj, x_b, perm_codomain, perm_domain, α, one(β))
+        bipermutedimsconjadd!(y_b, isconj, x_b, perm_codomain, perm_domain, α, one(β); alg)
     end
     return y
 end
