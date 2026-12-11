@@ -180,7 +180,12 @@ end
 # the concatenation of the block diagonals.
 function LinearAlgebra.diag(m::FusedGradedMatrix)
     checksquare(m)
-    return fusedgradedvector(map(MAK.diagview, sectordata(m)))
+    v = similar(m, eltype(m), axis_codomain(m))
+    dest = sectordata(v)
+    for (s, b) in pairs(sectordata(m))
+        copyto!(dest[s], MAK.diagview(b))
+    end
+    return v
 end
 function LinearAlgebra.diag(m::FusedGradedMatrix, k::Integer)
     return error("`diag` on a `FusedGradedMatrix` supports only the main diagonal")
