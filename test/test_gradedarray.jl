@@ -947,18 +947,16 @@ end
         ),
         arrayt in arraytypes
 
-    # The per-block methods, which weight each block by its quantum dimension.
-    blockdot(x, y) = GradedArrays._dot_maybeunique(TKS.SimpleFusion(), x, y)
-    blocknorm(x, p) = GradedArrays._norm_maybeunique(TKS.SimpleFusion(), x, p)
     dev = adapt(arrayt)
     a, b = randn(ComplexF64, (g, g), (g,)), randn(ComplexF64, (g, g), (g,))
     A, B = matricize(dev(a)), matricize(dev(b))
-    @test dot(A, B) ≈ blockdot(A, B)
-    @test dot(a, b) ≈ dot(TensorKit.TensorMap(a), TensorKit.TensorMap(b))
+    ta, tb = TensorKit.TensorMap(a), TensorKit.TensorMap(b)
+    @test dot(A, B) ≈ dot(ta, tb)
+    @test dot(dev(a), dev(b)) ≈ dot(ta, tb)
     for p in (1, 2, 3, Inf)
-        @test norm(A, p) ≈ blocknorm(A, p)
+        @test norm(A, p) ≈ norm(ta, p)
     end
-    @test norm(a) ≈ norm(TensorKit.TensorMap(a))
+    @test norm(dev(a)) ≈ norm(ta)
     @test_throws DimensionMismatch dot(A, matricize(dev(randn((g,), (g,)))))
     @test_throws ArgumentError norm(A, 0)
 end
