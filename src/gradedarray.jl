@@ -607,11 +607,21 @@ function TensorAlgebra.check_input(
     return nothing
 end
 
-function TensorAlgebra.unmatricize(
+function TensorAlgebra.isoutputview(
+        ::typeof(unmatricize), m::FusedGradedMatrix, axes_codomain::Tuple, axes_domain::Tuple
+    )
+    return true
+end
+function TensorAlgebra.unmatricizeview(
         m::FusedGradedMatrix, axes_codomain::Tuple, axes_domain::Tuple
     )
     check_input(unmatricize, m, axes_codomain, axes_domain)
     return GradedArray(m, axes_codomain, axes_domain)
+end
+function TensorAlgebra.unmatricize(
+        m::FusedGradedMatrix, axes_codomain::Tuple, axes_domain::Tuple
+    )
+    return TensorAlgebra.unmatricizeview(m, axes_codomain, axes_domain)
 end
 
 # Unmatricizing to the diagonal's own axes keeps it diagonal.
@@ -627,12 +637,24 @@ function TensorAlgebra.check_input(
     return nothing
 end
 
-function TensorAlgebra.unmatricize(
+function TensorAlgebra.isoutputview(
+        ::typeof(unmatricize), d::FusedGradedDiagonal,
+        axes_codomain::Tuple{<:AbstractGradedOneTo}, axes_domain::Tuple{<:AbstractGradedOneTo}
+    )
+    return true
+end
+function TensorAlgebra.unmatricizeview(
         d::FusedGradedDiagonal,
         axes_codomain::Tuple{<:AbstractGradedOneTo}, axes_domain::Tuple{<:AbstractGradedOneTo}
     )
     check_input(unmatricize, d, axes_codomain, axes_domain)
     return GradedArray(d, axes_codomain, axes_domain)
+end
+function TensorAlgebra.unmatricize(
+        d::FusedGradedDiagonal,
+        axes_codomain::Tuple{<:AbstractGradedOneTo}, axes_domain::Tuple{<:AbstractGradedOneTo}
+    )
+    return TensorAlgebra.unmatricizeview(d, axes_codomain, axes_domain)
 end
 
 # Any other split is not representable as a `FusedGradedDiagonal`.
@@ -640,6 +662,16 @@ function TensorAlgebra.unmatricize(
         d::FusedGradedDiagonal, axes_codomain::Tuple, axes_domain::Tuple
     )
     return unmatricize(FusedGradedMatrix(d), axes_codomain, axes_domain)
+end
+
+# Any other split of a diagonal, and a lazy adjoint, is copied into a `FusedGradedMatrix`.
+function TensorAlgebra.allocate_output(
+        ::typeof(unmatricize), m::AbstractFusedGradedMatrix, axes_codomain::Tuple,
+        axes_domain::Tuple
+    )
+    dest = similar(m, eltype(m), axis_codomain(m), axis_domain(m))
+    check_input(unmatricize, dest, axes_codomain, axes_domain)
+    return GradedArray(dest, axes_codomain, axes_domain)
 end
 
 # ============================  contraction  ============================

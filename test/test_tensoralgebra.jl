@@ -733,3 +733,40 @@ end
     @test hasbipartition(UniqueSectorDelta{Float64}((U1(0), dual(U1(0)))))
     @test !hasbipartition(randn(2, 3))
 end
+
+@testset "unmatricize view and copy hooks (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
+    r = gradedrange([U1(0) => 1, U1(1) => 2])
+    a = dev(randn!(zeros(Float64, (r, r, dual(r)))))
+    m = matricize(a, (1, 2), (3,))
+    @test TensorAlgebra.isoutputview(unmatricize, m, (r, r), (r,))
+    a_view = TensorAlgebra.unmatricizeview(m, (r, r), (r,))
+    @test a_view isa GradedArray
+    @test a_view ≈ a
+    @test unmatricize(m, (r, r), (r,)) ≈ a
+    a_copy = TensorAlgebra.unmatricizecopy(m, (r, r), (r,))
+    @test a_copy isa GradedArray
+    @test a_copy ≈ a
+    @test TensorAlgebra.datatype(a_copy) <: arrayt
+    # A lazy adjoint has no buffer to reshape, so it copies.
+    @test !TensorAlgebra.isoutputview(unmatricize, m', (r,), (r, r))
+    a_copy = TensorAlgebra.unmatricizecopy(m', (r,), (r, r))
+    @test a_copy ≈ unmatricize(m', (r,), (r, r))
+    @test TensorAlgebra.datatype(a_copy) <: arrayt
+
+    # A sector array is a view exactly when its data is.
+    sa = UniqueSectorArray(dev(randn(2, 3)), (U1(0), dual(U1(0))))
+    ax_codomain = (axes(sa, 1),)
+    ax_domain = (dual(axes(sa, 2)),)
+    @test TensorAlgebra.isoutputview(unmatricize, sa, ax_codomain, ax_domain)
+    sa_view = TensorAlgebra.unmatricizeview(sa, ax_codomain, ax_domain)
+    @test sa_view == sa
+    @test Base.mightalias(data(sa_view), data(sa))
+    sat = UniqueSectorArray(
+        transpose(dev(randn(3, 2))), (U1(0), dual(U1(0)))
+    )
+    @test !TensorAlgebra.isoutputview(unmatricize, sat, ax_codomain, ax_domain)
+    sat_copy = TensorAlgebra.unmatricizecopy(sat, ax_codomain, ax_domain)
+    @test sat_copy == sat
+    @test data(sat_copy) isa arrayt{Float64, 2}
+end

@@ -98,3 +98,37 @@ GradedArray
 FusedGradedMatrix
 FusedGradedVector
 ```
+
+## TensorKit compatibility
+
+Graded spaces and graded arrays have counterparts in
+[TensorKit.jl](https://github.com/QuantumKitHub/TensorKit.jl). `TensorKit.ElementarySpace`
+converts a graded space to a TensorKit space, and [`GradedOneTo`](@ref) converts one back.
+
+```@example tensorkit
+using GradedArrays: GradedOneTo, U1, dual, gradedrange
+using TensorKit: ElementarySpace
+g = gradedrange([U1(0) => 1, U1(1) => 2])
+V = ElementarySpace(g)
+```
+
+```@example tensorkit
+GradedOneTo(V) == g, ElementarySpace(dual(g)) == dual(V)
+```
+
+A TensorKit space holds each sector once, in sorted order, so converting a graded space with
+repeated or unsorted sectors throws an error.
+
+`TensorKit.TensorMap` converts a graded array to a `TensorMap` with the same codomain and domain,
+and [`GradedArray`](@ref) converts one back. Both conversions copy the data.
+
+```@example tensorkit
+using TensorKit: TensorMap
+a = randn((g,), (g,))
+t = TensorMap(a)
+```
+
+```@example tensorkit
+using GradedArrays: GradedArray
+GradedArray(t) == a
+```
