@@ -2,10 +2,11 @@ module GradedArraysGPUArraysCoreExt
 
 using Adapt: adapt
 using GPUArraysCore: AbstractGPUVector
-using GradedArrays: FusedGradedDiagonal, FusedGradedMatrix, FusedGradedVector, GradedArray,
-    Sector, axes_codomain, axes_domain
+using GradedArrays: GradedArrays, FusedGradedDiagonal, FusedGradedMatrix, FusedGradedVector,
+    GradedArray, Sector, axes_codomain, axes_domain
 using MatrixAlgebraKit: MatrixAlgebraKit as MAK
 using TensorAlgebra: TensorAlgebra, matricize
+using TensorKit: TensorKit as TK
 
 const GPUFusedGradedVector =
     FusedGradedVector{T, <:Sector, <:AbstractGPUVector{T}} where {T}
@@ -48,6 +49,15 @@ function TensorAlgebra.bipermutedimsopadd!(
     return TensorAlgebra.bipermutedimsconjadd!(
         y, TensorAlgebra.isopconj(op), x, perm_codomain, perm_domain, α, β
     )
+end
+
+# TensorKit's GPU extension twists every subblock in one kernel launch, where the host loop in
+# `_twist!` launches one `scale!` per subblock.
+function GradedArrays._twist!(
+        t::TK.TensorMap{<:Any, <:Any, <:Any, <:Any, <:AbstractGPUVector}, dims
+    )
+    GradedArrays._has_trivial_twist(t, dims) && return t
+    return TK.twist!(t, Tuple(dims))
 end
 
 end
