@@ -904,6 +904,21 @@ end
     @test Array(rsplit) ≈ reshape(Array(D), length(g), length(g), length(bond))
 end
 
+@testset "twist! on a device buffer (arraytype=$arrayt)" for arrayt in arraytypes
+    i = gradedrange([fP0 => 2, fP1 => 1])
+    j = gradedrange([fP0 => 1, fP1 => 2])
+    s = gradedrange([fSU2(0) => 2, fSU2(1 // 2) => 1])
+    for (x, y) in ((i, j), (s, s))
+        a = randn((x, dual(y)), (x, dual(y)))
+        for dims in ((1,), (2, 4), (1, 2, 4))
+            b = TensorAlgebra.twist!(adapt(arrayt, copy(a)), dims)
+            @test matricize(b).buffer isa arrayt
+            @test TensorKit.TensorMap(adapt(Array, b)) ==
+                TensorKit.twist!(TensorKit.TensorMap(a), dims)
+        end
+    end
+end
+
 @testset "dense converters route around scalar indexing" begin
     g = gradedrange([U1(0) => 2, U1(1) => 3])
     a = randn((g,), (g,))
