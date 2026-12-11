@@ -947,9 +947,9 @@ end
         ),
         arrayt in arraytypes
 
-    AF = GradedArrays.AbstractFusedGradedArray
-    blockdot(x, y) = invoke(dot, Tuple{AF, AF}, x, y)
-    blocknorm(x, p) = invoke(norm, Tuple{AF, Real}, x, p)
+    # The per-block methods, which weight each block by its quantum dimension.
+    blockdot(x, y) = GradedArrays._dot_maybeunique(TKS.SimpleFusion(), x, y)
+    blocknorm(x, p) = GradedArrays._norm_maybeunique(TKS.SimpleFusion(), x, p)
     dev = adapt(arrayt)
     a, b = randn(ComplexF64, (g, g), (g,)), randn(ComplexF64, (g, g), (g,))
     A, B = matricize(dev(a)), matricize(dev(b))

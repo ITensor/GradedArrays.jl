@@ -361,6 +361,11 @@ end
 function LinearAlgebra.dot(a::AbstractFusedGradedArray, b::AbstractFusedGradedArray)
     axes(a) == axes(b) ||
         throw(DimensionMismatch("dot axes mismatch: a $(axes(a)), b $(axes(b))"))
+    return _dot_maybeunique(TKS.FusionStyle(sectortype(a)), a, b)
+end
+function _dot_maybeunique(
+        ::TKS.FusionStyle, a::AbstractFusedGradedArray, b::AbstractFusedGradedArray
+    )
     init = zero(LinearAlgebra.dot(zero(eltype(a)), zero(eltype(b))))
     return sum(eachblockstoredindex(a); init) do I
         return LinearAlgebra.dot(view(a, I), view(b, I))
@@ -371,6 +376,9 @@ end
 # separately since the sum formula collapses to `1` there.
 function LinearAlgebra.norm(a::AbstractFusedGradedArray, p::Real = 2)
     p > 0 || throw(ArgumentError("norm with non-positive p ($p) is not defined"))
+    return _norm_maybeunique(TKS.FusionStyle(sectortype(a)), a, p)
+end
+function _norm_maybeunique(::TKS.FusionStyle, a::AbstractFusedGradedArray, p::Real)
     init = zero(float(real(eltype(a))))
     p == Inf && return maximum(eachblockstoredindex(a); init) do I
         return LinearAlgebra.norm(view(a, I), p)
