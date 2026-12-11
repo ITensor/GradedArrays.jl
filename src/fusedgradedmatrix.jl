@@ -176,6 +176,20 @@ function Base.copyto!(dest::FusedGradedMatrix, src::FusedGradedMatrix)
     return dest
 end
 
+# With unique fusion every block has weight one, so one reduction over the buffer replaces one per
+# block, and on a GPU one host synchronization per block.
+function LinearAlgebra.dot(a::FusedGradedMatrix, b::FusedGradedMatrix)
+    (isuniquefusion(a) && axes(a) == axes(b)) || return invoke(
+        LinearAlgebra.dot, Tuple{AbstractFusedGradedArray, AbstractFusedGradedArray}, a, b
+    )
+    return LinearAlgebra.dot(a.buffer, b.buffer)
+end
+function LinearAlgebra.norm(m::FusedGradedMatrix, p::Real = 2)
+    (isuniquefusion(m) && p > 0) ||
+        return invoke(LinearAlgebra.norm, Tuple{AbstractFusedGradedArray, Real}, m, p)
+    return LinearAlgebra.norm(m.buffer, p)
+end
+
 # Only for square blocks: with rectangular blocks the main diagonal leaves the blocks, so it is not
 # the concatenation of the block diagonals.
 function LinearAlgebra.diag(m::FusedGradedMatrix)
