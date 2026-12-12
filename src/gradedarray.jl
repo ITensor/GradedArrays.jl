@@ -506,14 +506,22 @@ end
 
 # ============================  bipermutedimsconjadd! (permute primitive)  ============================
 
+function TensorAlgebra.default_algorithm(
+        ::typeof(TensorAlgebra.bipermutedimsconjadd!), ::Type{
+            <:Tuple{GradedArray, GradedArray},
+        }
+    )
+    return TensorAlgebra.TensorOperationsPermute()
+end
 function TensorAlgebra.bipermutedimsconjadd!(
-        y::GradedArray, isconj::Bool, x::GradedArray,
+        alg::TensorAlgebra.TensorOperationsPermute, y::GradedArray, isconj::Bool,
+        x::GradedArray,
         perm_codomain, perm_domain, α::Number, β::Number
     )
     # Dispatched at run time, so TensorKit's permutation only compiles when a call actually
     # permutes, and not for every caller that has a permuting branch.
     Base.inferencebarrier(TensorAlgebra.bipermutedimsconjadd!)(
-        to_tensormap(y), isconj, to_tensormap(x), perm_codomain, perm_domain, α, β
+        alg, to_tensormap(y), isconj, to_tensormap(x), perm_codomain, perm_domain, α, β
     )
     return y
 end
