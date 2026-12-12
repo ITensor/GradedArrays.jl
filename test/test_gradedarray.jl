@@ -940,6 +940,27 @@ end
     @test Array(a) ≈ -1.25 * aref
 end
 
+@testset "dot and norm of a FusedGradedMatrix ($G, arraytype=$arrayt)" for (G, g) in (
+            ("U1", gradedrange([U1(0) => 2, U1(1) => 3])),
+            ("fZ2", gradedrange([fZ2(false) => 2, fZ2(true) => 3])),
+            ("SU2", gradedrange([SU2(0) => 2, SU2(1 // 2) => 1])),
+        ),
+        arrayt in arraytypes
+
+    dev = adapt(arrayt)
+    a, b = randn(ComplexF64, (g, g), (g,)), randn(ComplexF64, (g, g), (g,))
+    A, B = matricize(dev(a)), matricize(dev(b))
+    ta, tb = TensorKit.TensorMap(a), TensorKit.TensorMap(b)
+    @test dot(A, B) ≈ dot(ta, tb)
+    @test dot(dev(a), dev(b)) ≈ dot(ta, tb)
+    for p in (1, 2, 3, Inf)
+        @test norm(A, p) ≈ norm(ta, p)
+    end
+    @test norm(dev(a)) ≈ norm(ta)
+    @test_throws DimensionMismatch dot(A, matricize(dev(randn((g,), (g,)))))
+    @test_throws ArgumentError norm(A, 0)
+end
+
 @testset "issquare, checksquare, isblockdiag, and diag" begin
     g = gradedrange([U1(0) => 2, U1(1) => 3])
     m = matricize(randn((g,), (g,)))
