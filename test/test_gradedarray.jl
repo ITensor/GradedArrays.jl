@@ -416,6 +416,29 @@ end
             TensorKit.permute(TensorKit.TensorMap(a), ((2,), (1,)))
     end
 
+    @testset "blocktype matches the block view (arraytype=$arrayt)" for arrayt in arraytypes
+        dev = adapt(arrayt)
+        g = gradedrange([U1(0) => 2, U1(1) => 3])
+        a = dev(randn(Float64, (g,), (g,)))
+        _, S, _ = MAK.svd_compact(matricize(randn((g,), (g,))))
+        d = dev(GradedArray(S, (g,), (g,)))
+        @test isconcretetype(GradedArrays.blocktype(a))
+        with_block_indexing() do
+            @test view(a, Block(1, 1)) isa GradedArrays.blocktype(a)
+            @test view(d, Block(1, 1)) isa GradedArrays.blocktype(d)
+        end
+
+        g = gradedrange([U1(1) => 2, U1(0) => 1])
+        a = dev(randn(Float64, (g,), (g,)))
+        _, S, _ = MAK.svd_compact(matricize(randn((g,), (g,))))
+        d = dev(GradedArray(S, (g,), (g,)))
+        @test isconcretetype(GradedArrays.blocktype(a))
+        with_block_indexing() do
+            @test view(a, Block(1, 1)) isa GradedArrays.blocktype(a)
+            @test view(d, Block(1, 1)) isa GradedArrays.blocktype(d)
+        end
+    end
+
     @testset "allocations take the buffer type of an operand (arraytype=$arrayt)" for arrayt in
         arraytypes
 
