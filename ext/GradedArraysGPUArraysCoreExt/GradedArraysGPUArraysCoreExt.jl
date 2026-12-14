@@ -2,8 +2,8 @@ module GradedArraysGPUArraysCoreExt
 
 using Adapt: adapt
 using GPUArraysCore: AbstractGPUVector
-using GradedArrays: GradedArrays, FusedGradedDiagonal, FusedGradedMatrix, FusedGradedVector,
-    GradedArray, Sector, axes_codomain, axes_domain
+using GradedArrays: GradedArrays, CatRun, FusedGradedDiagonal, FusedGradedMatrix,
+    FusedGradedVector, GradedArray, Sector, axes_codomain, axes_domain
 using MatrixAlgebraKit: MatrixAlgebraKit as MAK
 using TensorAlgebra: TensorAlgebra, matricize
 using TensorKit: TensorKit as TK
@@ -58,6 +58,33 @@ function GradedArrays._twist!(
     )
     GradedArrays._has_trivial_twist(t, dims) && return t
     return TK.twist!(t, Tuple(dims))
+end
+
+# One broadcast per coupled block through device index vectors, instead of a `copyto!` per run.
+function GradedArrays.scatter_runs!(
+        dest::AbstractGPUVector, range_dest::AbstractUnitRange, size_dest::Tuple{Int, Int},
+        src::AbstractGPUVector, range_src::AbstractUnitRange, size_src::Tuple{Int, Int},
+        rowruns::Vector{CatRun}, colruns::Vector{CatRun}
+    )
+    block_dest = reshape(view(dest, range_dest), size_dest)
+    block_src = reshape(view(src, range_src), size_src)
+    rows = runindices(dest, rowruns, first(size_src))
+    cols = runindices(dest, colruns, last(size_src))
+    view(block_dest, rows, cols) .= block_src
+    return dest
+end
+
+# A range for a single run, otherwise the indices copied to the device of `dest`.
+function runindices(dest::AbstractGPUVector, runs::Vector{CatRun}, n::Int)
+    if isone(length(runs))
+        _, d, len = only(runs)
+        return d:(d + len - 1)
+    end
+    indices = Vector{Int}(undef, n)
+    for (s, d, len) in runs
+        indices[s:(s + len - 1)] .= d:(d + len - 1)
+    end
+    return copyto!(similar(dest, Int, n), indices)
 end
 
 end

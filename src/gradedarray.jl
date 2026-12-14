@@ -1091,8 +1091,8 @@ function TensorAlgebra.concatenate!(dest::GradedArray, dims, args::GradedArray..
             for (c, ((nrows, ncols), r)) in pairs(first(structure_arg))
                 (nrows_dest, ncols_dest), r_dest = first(structure_dest)[c]
                 scatter_runs!(
-                    reshape(view(tdest.data, r_dest), nrows_dest, ncols_dest),
-                    reshape(view(targ.data, r), nrows, ncols), runs[c]...
+                    tdest.data, r_dest, (nrows_dest, ncols_dest), targ.data, r,
+                    (nrows, ncols), runs[c]...
                 )
             end
         end
@@ -1188,46 +1188,23 @@ function push_run!(runs::Vector{CatRun}, s, d, len)
     return runs
 end
 
-# A coupled block of a `TensorMap` backed by a `Vector`.
-const ReshapedVectorBlock =
-    Base.ReshapedArray{<:Any, 2, <:SubArray{<:Any, 1, <:Array, <:Tuple{UnitRange}}}
-
-# On the CPU, copy each run of each column directly: a broadcast through index vectors does not
-# vectorize.
+# Copy the block of `src` stored at `range_src` (with size `size_src`) into the block of `dest`
+# stored at `range_dest`, one `copyto!` per run of each column. `GradedArraysGPUArraysCoreExt`
+# replaces this on a GPU, where each `copyto!` would be its own transfer.
 function scatter_runs!(
-        dest::ReshapedVectorBlock, src::ReshapedVectorBlock, rowruns, colruns
+        dest::AbstractVector, range_dest::AbstractUnitRange, size_dest::Tuple{Int, Int},
+        src::AbstractVector, range_src::AbstractUnitRange, size_src::Tuple{Int, Int},
+        rowruns::Vector{CatRun}, colruns::Vector{CatRun}
     )
-    buf_dest, offset_dest =
-        parent(parent(dest)), first(only(parentindices(parent(dest)))) - 1
-    buf_src, offset_src = parent(parent(src)), first(only(parentindices(parent(src)))) - 1
-    nrows_dest, nrows_src = size(dest, 1), size(src, 1)
+    nrows_dest, nrows_src = first(size_dest), first(size_src)
     @inbounds for (cs, cd, clen) in colruns, j in 0:(clen - 1)
-        col_dest = offset_dest + (cd + j - 1) * nrows_dest
-        col_src = offset_src + (cs + j - 1) * nrows_src
+        col_dest = first(range_dest) - 1 + (cd + j - 1) * nrows_dest
+        col_src = first(range_src) - 1 + (cs + j - 1) * nrows_src
         for (s, d, len) in rowruns
-            copyto!(buf_dest, col_dest + d, buf_src, col_src + s, len)
+            copyto!(dest, col_dest + d, src, col_src + s, len)
         end
     end
     return dest
-end
-# Elsewhere (e.g. on a GPU), one broadcast per block.
-function scatter_runs!(dest::AbstractMatrix, src::AbstractMatrix, rowruns, colruns)
-    rows = runindices(dest, rowruns, size(src, 1))
-    cols = runindices(dest, colruns, size(src, 2))
-    view(dest, rows, cols) .= src
-    return dest
-end
-
-function runindices(dest::AbstractArray, runs::Vector{CatRun}, n::Int)
-    if isone(length(runs))
-        _, d, len = only(runs)
-        return d:(d + len - 1)
-    end
-    indices = Vector{Int}(undef, n)
-    for (s, d, len) in runs
-        indices[s:(s + len - 1)] .= d:(d + len - 1)
-    end
-    return copyto!(similar(dest, Int, n), indices)
 end
 
 # ============================  project (dense -> symmetric)  ============================
