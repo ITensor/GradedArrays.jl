@@ -55,6 +55,16 @@ function Base.similar(
     return similar(parent(a), T, codomain, domain)
 end
 
+# ---- dot and norm ----
+
+# Forwarding lets the parent use its own fast path, for example a reduction over its buffer.
+function LinearAlgebra.dot(a::AdjointFusedGradedArray, b::AdjointFusedGradedArray)
+    return conj(LinearAlgebra.dot(parent(a), parent(b)))
+end
+function LinearAlgebra.norm(a::AdjointFusedGradedArray, p::Real = 2)
+    return LinearAlgebra.norm(parent(a), p)
+end
+
 # ---- show ----
 
 function Base.summary(io::IO, a::AdjointFusedGradedArray)

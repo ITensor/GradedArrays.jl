@@ -205,6 +205,17 @@ function eachblockstoredindex(v::FusedGradedVector)
     return (Block(sectorindex(ax, c)) for c in keys(sectordata(v)))
 end
 
+# ========================  dot and norm  ========================
+
+# With unique fusion every block has weight one, so one reduction over the buffer replaces one per
+# block, and on a GPU one host synchronization per block.
+function _dot_maybeunique(::TKS.UniqueFusion, a::FusedGradedVector, b::FusedGradedVector)
+    return LinearAlgebra.dot(a.buffer, b.buffer)
+end
+function _norm_maybeunique(::TKS.UniqueFusion, v::FusedGradedVector, p::Real)
+    return LinearAlgebra.norm(v.buffer, p)
+end
+
 # ========================  similar  ========================
 
 function Base.similar(v::FusedGradedVector, ::Type{T}) where {T}

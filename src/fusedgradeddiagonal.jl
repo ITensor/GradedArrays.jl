@@ -66,6 +66,15 @@ function LinearAlgebra.diag(d::FusedGradedDiagonal, k::Integer)
     return error("`diag` on a `FusedGradedDiagonal` supports only the main diagonal")
 end
 
+# A diagonal block and its diagonal carry the same quantum-dimension weight, so this holds for any
+# fusion style.
+function LinearAlgebra.dot(a::FusedGradedDiagonal, b::FusedGradedDiagonal)
+    return LinearAlgebra.dot(MAK.diagview(a), MAK.diagview(b))
+end
+function LinearAlgebra.norm(d::FusedGradedDiagonal, p::Real = 2)
+    return LinearAlgebra.norm(MAK.diagview(d), p)
+end
+
 # ---- permutation ----
 
 # A transpose would make the codomain axis dual, which a `FusedGradedDiagonal` cannot represent.

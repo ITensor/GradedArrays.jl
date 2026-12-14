@@ -961,6 +961,28 @@ end
     @test_throws ArgumentError norm(A, 0)
 end
 
+@testset "dot and norm of fused vectors, diagonals, and adjoints ($G, arraytype=$arrayt)" for (
+            G, g,
+        ) in (
+            ("U1", gradedrange([U1(0) => 2, U1(1) => 3])),
+            ("fZ2", gradedrange([fZ2(false) => 2, fZ2(true) => 3])),
+            ("SU2", gradedrange([SU2(0) => 2, SU2(1 // 2) => 1])),
+        ),
+        arrayt in arraytypes
+
+    dev = adapt(arrayt)
+    u, v = (diag(matricize(randn(ComplexF64, (g,), (g,)))) for _ in 1:2)
+    D, E = FusedGradedDiagonal(u), FusedGradedDiagonal(v)
+    A, B = (matricize(randn(ComplexF64, (g, g), (g,))) for _ in 1:2)
+    for (x, y) in ((u, v), (D, E), (A', B'), (D', E'))
+        @test dot(dev(x), dev(y)) ≈ dot(Array(x), Array(y))
+        for p in (1, 2, 3, Inf)
+            @test norm(dev(x), p) ≈ norm(Array(x), p)
+        end
+        @test_throws ArgumentError norm(dev(x), 0)
+    end
+end
+
 @testset "issquare, checksquare, isblockdiag, and diag" begin
     g = gradedrange([U1(0) => 2, U1(1) => 3])
     m = matricize(randn((g,), (g,)))
