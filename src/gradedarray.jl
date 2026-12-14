@@ -1040,14 +1040,195 @@ function TensorAlgebra.unmatricizeadd!(
 end
 
 # ============================  concatenation  ============================
-# Abelian only. `cat` / `directsum` will be reimplemented for non-abelian fusion.
-function TensorAlgebra.concatenate!(dest::GradedArray, dims, args...)
-    with_block_indexing() do
-        return concatenate_sparse!(blocks(dest), dims, blocks.(args)...)
+# Concatenation moves no legs, so each fusion-tree subblock of an argument is copied unchanged into
+# the same fusion tree of the destination, shifted along each concatenated leg by the degeneracy
+# the earlier arguments have in that leg's sector. Since the result axis appends sectors in
+# argument order, that shift is where the argument's part of the merged sector starts. This is
+# independent of the fusion rules, and the fermionic signs need no change.
+
+# The destination keeps the codomain/domain split of the first argument, so arguments with that
+# split are copied without being rematricized.
+function TensorAlgebra.cat_similar(
+        ::GradedStyle,
+        ::Type{T},
+        ax,
+        a::GradedArray,
+        args...
+    ) where {T}
+    nc = ndims_codomain(a)
+    return TensorAlgebra.similar_map(a, T, ax[1:nc], map(conj, ax[(nc + 1):end]))
+end
+
+function TensorAlgebra.concatenate!(dest::GradedArray, dims, args::GradedArray...)
+    catdims = TensorAlgebra.dims2cat(dims)
+    count(catdims) > 1 && TensorAlgebra.zero!(dest)
+    nc = ndims_codomain(dest)
+    tdest = to_tensormap(dest)
+    Wdest = TK.space(tdest)
+    # Looked up once, since each lookup of TensorKit's cached structures hashes the space.
+    structure_dest = (TK.blockstructure(Wdest), TK.subblockstructure(Wdest))
+    I = TK.sectortype(Wdest)
+    # Per leg, the degeneracy of each sector taken by the arguments placed so far. Only
+    # concatenated legs are ever updated, so the others shift by zero.
+    shifts = ntuple(_ -> Dict{I, Int}(), Val(ndims(dest)))
+    for arg in args
+        for d in 1:ndims(dest)
+            iscat = d ≤ length(catdims) && catdims[d]
+            if !iscat && axes(arg, d) ≠ axes(dest, d)
+                throw(
+                    DimensionMismatch(
+                        "axis $d is not concatenated, so it must match: " *
+                            "$(axes(arg, d)) vs $(axes(dest, d))"
+                    )
+                )
+            end
+        end
+        targ = to_tensormap(tosplit(arg, nc))
+        Warg = TK.space(targ)
+        structure_arg = (TK.blockstructure(Warg), TK.subblockstructure(Warg))
+        if !isempty(first(structure_arg))
+            runs = cat_runs(structure_arg, structure_dest, shifts)
+            for (c, ((nrows, ncols), r)) in pairs(first(structure_arg))
+                (nrows_dest, ncols_dest), r_dest = first(structure_dest)[c]
+                scatter_runs!(
+                    reshape(view(tdest.data, r_dest), nrows_dest, ncols_dest),
+                    reshape(view(targ.data, r), nrows, ncols), runs[c]...
+                )
+            end
+        end
+        for d in eachindex(catdims)
+            catdims[d] || continue
+            V = d ≤ nc ? TK.codomain(Warg)[d] : TK.domain(Warg)[d - nc]
+            for s in TK.sectors(V)
+                shifts[d][s] = get(shifts[d], s, 0) + TK.dim(V, s)
+            end
+        end
     end
     return dest
 end
 Base._cat(dims, as::GradedArray...) = TensorAlgebra.concatenate(dims, as...)
+
+function tosplit(a::GradedArray, nc::Int)
+    ndims_codomain(a) == nc && return a
+    ax = axes(a)
+    dest = TensorAlgebra.similar_map(a, eltype(a), ax[1:nc], map(conj, ax[(nc + 1):end]))
+    return copyto!(dest, a)
+end
+
+# The rows (or columns) of a coupled block that an argument's block maps to, as contiguous runs
+# `(source start, destination start, length)`. Built from the subblock layout rather than one entry
+# per row, since with every leg in the codomain a block has as many rows as entries.
+const CatRun = NTuple{3, Int}
+
+# `structure_arg` and `structure_dest` are the `blockstructure` and `subblockstructure` of each.
+function cat_runs(structure_arg, structure_dest, shifts::Tuple)
+    blocks_arg, subblocks_arg = structure_arg
+    blocks_dest, subblocks_dest = structure_dest
+    (f₁, f₂), _ = first(pairs(subblocks_arg))
+    N₁ = length(f₁.uncoupled)
+    N₂ = length(f₂.uncoupled)
+    runs = Dict(c => (CatRun[], CatRun[]) for c in keys(blocks_arg))
+    # A codomain tree fixes the rows of every subblock it appears in, so each is mapped once.
+    done₁ = Set{typeof(f₁)}()
+    done₂ = Set{typeof(f₂)}()
+    for ((f₁, f₂), (sz, _, offset)) in pairs(subblocks_arg)
+        c = f₁.coupled
+        (nrows_arg, _), range_arg = blocks_arg[c]
+        (nrows_dest, _), range_dest = blocks_dest[c]
+        sz_dest, _, offset_dest = subblocks_dest[(f₁, f₂)]
+        col_arg, row_arg = divrem(offset - (first(range_arg) - 1), nrows_arg)
+        col_dest, row_dest = divrem(offset_dest - (first(range_dest) - 1), nrows_dest)
+        rowruns, colruns = runs[c]
+        if f₁ ∉ done₁
+            push!(done₁, f₁)
+            subblock_runs!(
+                rowruns, row_arg, row_dest, ntuple(k -> sz[k], Val(N₁)),
+                ntuple(k -> sz_dest[k], Val(N₁)),
+                ntuple(k -> get(shifts[k], f₁.uncoupled[k], 0), Val(N₁))
+            )
+        end
+        if f₂ ∉ done₂
+            push!(done₂, f₂)
+            subblock_runs!(
+                colruns, col_arg, col_dest, ntuple(k -> sz[N₁ + k], Val(N₂)),
+                ntuple(k -> sz_dest[N₁ + k], Val(N₂)),
+                ntuple(k -> get(shifts[N₁ + k], f₂.uncoupled[k], 0), Val(N₂))
+            )
+        end
+    end
+    return runs
+end
+
+# The first leg is contiguous in both layouts, so each run covers at least its full extent.
+function subblock_runs!(
+        runs, start, start_dest, sz::NTuple{N, Int}, sz_dest::NTuple{N, Int},
+        shift::NTuple{N, Int}
+    ) where {N}
+    N == 0 && return push_run!(runs, start + 1, start_dest + 1, 1)
+    lin_dest = LinearIndices(sz_dest)
+    k = start
+    @inbounds for J in CartesianIndices(Base.tail(sz))
+        i_dest =
+            lin_dest[CartesianIndex(first(shift) + 1, (Tuple(J) .+ Base.tail(shift))...)]
+        push_run!(runs, k + 1, start_dest + i_dest, first(sz))
+        k += first(sz)
+    end
+    return runs
+end
+
+function push_run!(runs::Vector{CatRun}, s, d, len)
+    if !isempty(runs)
+        s₀, d₀, len₀ = last(runs)
+        if s₀ + len₀ == s && d₀ + len₀ == d
+            runs[end] = (s₀, d₀, len₀ + len)
+            return runs
+        end
+    end
+    push!(runs, (s, d, len))
+    return runs
+end
+
+# A coupled block of a `TensorMap` backed by a `Vector`.
+const ReshapedVectorBlock =
+    Base.ReshapedArray{<:Any, 2, <:SubArray{<:Any, 1, <:Array, <:Tuple{UnitRange}}}
+
+# On the CPU, copy each run of each column directly: a broadcast through index vectors does not
+# vectorize.
+function scatter_runs!(
+        dest::ReshapedVectorBlock, src::ReshapedVectorBlock, rowruns, colruns
+    )
+    buf_dest, offset_dest =
+        parent(parent(dest)), first(only(parentindices(parent(dest)))) - 1
+    buf_src, offset_src = parent(parent(src)), first(only(parentindices(parent(src)))) - 1
+    nrows_dest, nrows_src = size(dest, 1), size(src, 1)
+    @inbounds for (cs, cd, clen) in colruns, j in 0:(clen - 1)
+        col_dest = offset_dest + (cd + j - 1) * nrows_dest
+        col_src = offset_src + (cs + j - 1) * nrows_src
+        for (s, d, len) in rowruns
+            copyto!(buf_dest, col_dest + d, buf_src, col_src + s, len)
+        end
+    end
+    return dest
+end
+# Elsewhere (e.g. on a GPU), one broadcast per block.
+function scatter_runs!(dest::AbstractMatrix, src::AbstractMatrix, rowruns, colruns)
+    rows = runindices(dest, rowruns, size(src, 1))
+    cols = runindices(dest, colruns, size(src, 2))
+    view(dest, rows, cols) .= src
+    return dest
+end
+
+function runindices(dest::AbstractArray, runs::Vector{CatRun}, n::Int)
+    if isone(length(runs))
+        _, d, len = only(runs)
+        return d:(d + len - 1)
+    end
+    indices = Vector{Int}(undef, n)
+    for (s, d, len) in runs
+        indices[s:(s + len - 1)] .= d:(d + len - 1)
+    end
+    return copyto!(similar(dest, Int, n), indices)
+end
 
 # ============================  project (dense -> symmetric)  ============================
 
