@@ -971,15 +971,15 @@ end
         arrayt in arraytypes
 
     dev = adapt(arrayt)
-    u, v = (diag(matricize(dev(randn(ComplexF64, (g,), (g,))))) for _ in 1:2)
+    u, v = (diag(matricize(randn(ComplexF64, (g,), (g,)))) for _ in 1:2)
     D, E = FusedGradedDiagonal(u), FusedGradedDiagonal(v)
-    A, B = (matricize(dev(randn(ComplexF64, (g, g), (g,)))) for _ in 1:2)
+    A, B = (matricize(randn(ComplexF64, (g, g), (g,))) for _ in 1:2)
     for (x, y) in ((u, v), (D, E), (A', B'), (D', E'))
-        @test dot(x, y) ≈ dot(Array(x), Array(y))
+        @test dot(dev(x), dev(y)) ≈ dot(Array(x), Array(y))
         for p in (1, 2, 3, Inf)
-            @test norm(x, p) ≈ norm(Array(x), p)
+            @test norm(dev(x), p) ≈ norm(Array(x), p)
         end
-        @test_throws ArgumentError norm(x, 0)
+        @test_throws ArgumentError norm(dev(x), 0)
     end
 end
 
