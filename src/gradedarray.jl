@@ -109,7 +109,7 @@ Base.view(a::GradedArray{T, <:Any, 1}, I::Block{1}) where {T} = viewblock(a, I)
 # a no-argument call at N=0.
 Base.getindex(a::GradedArray{<:Any, <:Any, 0}) = TK.scalar(to_tensormap(a))
 function Base.setindex!(a::GradedArray{<:Any, <:Any, 0}, value)
-    only(values(sectordata(matricize(a))))[begin] = value
+    fill!(only(values(sectordata(matricize(a)))), value)
     return a
 end
 

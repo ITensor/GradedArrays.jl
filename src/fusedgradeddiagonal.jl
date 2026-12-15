@@ -23,6 +23,12 @@ function FusedGradedDiagonal{T}(::UndefInitializer, axis::AbstractGradedOneTo) w
     return FusedGradedDiagonal(FusedGradedVector{T}(undef, axis))
 end
 
+function FusedGradedDiagonal{T, S, V}(
+        ::UndefInitializer, axis::AbstractGradedOneTo
+    ) where {T, S, V}
+    return FusedGradedDiagonal(FusedGradedVector{T, S, V}(undef, axis))
+end
+
 # Build from `sector => diagonal` pairs, or a `Dictionary` keyed by sector.
 fusedgradeddiagonal(sectordata) = FusedGradedDiagonal(fusedgradedvector(sectordata))
 
@@ -64,6 +70,15 @@ end
 LinearAlgebra.diag(d::FusedGradedDiagonal) = copy(MAK.diagview(d))
 function LinearAlgebra.diag(d::FusedGradedDiagonal, k::Integer)
     return error("`diag` on a `FusedGradedDiagonal` supports only the main diagonal")
+end
+
+# A diagonal block and its diagonal carry the same quantum-dimension weight, so this holds for any
+# fusion style.
+function LinearAlgebra.dot(a::FusedGradedDiagonal, b::FusedGradedDiagonal)
+    return LinearAlgebra.dot(MAK.diagview(a), MAK.diagview(b))
+end
+function LinearAlgebra.norm(d::FusedGradedDiagonal, p::Real = 2)
+    return LinearAlgebra.norm(MAK.diagview(d), p)
 end
 
 # ---- permutation ----
