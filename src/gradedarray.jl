@@ -1162,7 +1162,9 @@ function copyblock!(
     )
     block_dest = reshape(view(dest, r_dest), nrows_dest, :)
     block_src = reshape(view(src, r_src), size_src)
-    view(block_dest, toindices(dest, rows), toindices(dest, cols)) .= block_src
+    # Checked with the indices still on the host, since a check on the device would wait for it.
+    checkbounds(block_dest, rows, cols)
+    @inbounds view(block_dest, toindices(dest, rows), toindices(dest, cols)) .= block_src
     return dest
 end
 # A range when the indices are contiguous, otherwise the indices copied to the device of `a`.
