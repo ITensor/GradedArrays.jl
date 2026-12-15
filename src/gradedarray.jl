@@ -1046,8 +1046,8 @@ end
 # argument order, that shift is where the argument's part of the merged sector starts. This is
 # independent of the fusion rules, and the fermionic signs need no change.
 
-# The destination keeps the codomain/domain split of the first argument, so arguments with that
-# split are copied without being rematricized.
+# The destination keeps the codomain/domain split of the first argument, so unpermuted arguments
+# with that split are copied without being rematricized.
 function TensorAlgebra.cat_similar(
         ::GradedStyle,
         ::Type{T},
@@ -1059,7 +1059,12 @@ function TensorAlgebra.cat_similar(
     return TensorAlgebra.similar_map(a, T, ax[1:nc], map(conj, ax[(nc + 1):end]))
 end
 
-function TensorAlgebra.concatenate!(dest::GradedArray, dims, args::GradedArray...)
+# An argument that is permuted, conjugated or split differently from the destination is first
+# permuted into the destination's split, then copied.
+function TensorAlgebra.concatenatepermconj!(dest::GradedArray, dims, args...)
+    iszero(length(args) % 3) || throw(
+        ArgumentError("expected the inputs as triples, got $(length(args)) arguments")
+    )
     catdims = TensorAlgebra.dims2cat(dims)
     count(catdims) > 1 && TensorAlgebra.zero!(dest)
     nc = ndims_codomain(dest)
@@ -1071,7 +1076,13 @@ function TensorAlgebra.concatenate!(dest::GradedArray, dims, args::GradedArray..
     # Per leg, the degeneracy of each sector taken by the arguments placed so far. Only
     # concatenated legs are ever updated, so the others shift by zero.
     shifts = ntuple(_ -> Dict{I, Int}(), Val(ndims(dest)))
-    for arg in args
+    for i in 1:3:length(args)
+        isconj, a, perm = args[i], args[i + 1], args[i + 2]
+        arg = a
+        if isconj || Tuple(perm) ≠ ntuple(identity, ndims(a)) || ndims_codomain(a) ≠ nc
+            perm_codomain, perm_domain = TensorAlgebra.bipartition(Tuple(perm), Val(nc))
+            arg = TensorAlgebra.bipermutedimsconj(isconj, a, perm_codomain, perm_domain)
+        end
         for d in 1:ndims(dest)
             iscat = d ≤ length(catdims) && catdims[d]
             if !iscat && axes(arg, d) ≠ axes(dest, d)
@@ -1083,7 +1094,7 @@ function TensorAlgebra.concatenate!(dest::GradedArray, dims, args::GradedArray..
                 )
             end
         end
-        targ = to_tensormap(tosplit(arg, nc))
+        targ = to_tensormap(arg)
         Warg = TK.space(targ)
         structure_arg = (TK.blockstructure(Warg), TK.subblockstructure(Warg))
         if !isempty(first(structure_arg))
@@ -1107,13 +1118,6 @@ function TensorAlgebra.concatenate!(dest::GradedArray, dims, args::GradedArray..
     return dest
 end
 Base._cat(dims, as::GradedArray...) = TensorAlgebra.concatenate(dims, as...)
-
-function tosplit(a::GradedArray, nc::Int)
-    ndims_codomain(a) == nc && return a
-    ax = axes(a)
-    dest = TensorAlgebra.similar_map(a, eltype(a), ax[1:nc], map(conj, ax[(nc + 1):end]))
-    return copyto!(dest, a)
-end
 
 # The rows (or columns) of a coupled block that an argument's block maps to, as contiguous runs
 # `(source start, destination start, length)`. Built from the subblock layout rather than one entry

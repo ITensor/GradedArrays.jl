@@ -1,7 +1,8 @@
 using Adapt: adapt
 using GradedArrays:
     GradedArray, SU2, U1, dual, fZ2, gradedrange, isdual, mortar_axis, sectors
-using TensorAlgebra: TensorAlgebra, cat_axes, cat_similar, cat_style, matricize
+using TensorAlgebra:
+    TensorAlgebra, cat_axes, cat_similar, cat_style, conjed, matricize, permuteddims
 using Test: @test, @test_throws, @testset
 
 include("setup.jl")
@@ -117,6 +118,32 @@ include("setup.jl")
 
         a3 = randn((gs2, gs2), (gs1,))
         @test_throws DimensionMismatch cat(dev(a1), dev(a3); dims = 1)
+    end
+
+    @testset "concatenatepermconj (arraytype=$arrayt)" for arrayt in arraytypes
+        dev = adapt(arrayt)
+        for (g1, g2) in ((gs1, gs2), (gf, gf))
+            a = randn((g1, dual(g1)), (g1,))
+            b = randn(ComplexF64, (g2, dual(g1)), (g1,))
+            # `b` stored conjugated, permuted, and with a different split. Undoing that while
+            # concatenating gives the same result as concatenating `b` itself.
+            b_stored = TensorAlgebra.bipermutedimsconj(true, b, (3,), (1, 2))
+            perm = (2, 3, 1)
+            r_ref = TensorAlgebra.concatenate(1, a, b)
+            r = TensorAlgebra.concatenatepermconj(
+                1, false, dev(a), (1, 2, 3), true, dev(b_stored), perm
+            )
+            @test matricize(r).buffer isa arrayt
+            @test axes(r) == axes(r_ref)
+            @test adapt(Array, r) ≈ r_ref
+            r = TensorAlgebra.concatenatepermop(
+                1, identity, dev(a), (1, 2, 3), conj, dev(b_stored), perm
+            )
+            @test adapt(Array, r) ≈ r_ref
+            # Lazily conjugated and permuted inputs take the same path.
+            b_lazy = conjed(permuteddims(dev(b_stored), perm))
+            @test adapt(Array, TensorAlgebra.concatenate(1, dev(a), b_lazy)) ≈ r_ref
+        end
     end
 
     @testset "Base.cat routes through concatenate (arraytype=$arrayt)" for arrayt in
