@@ -30,10 +30,6 @@ GPUArrays = "0c68f7d7-f131-5f86-a1c3-88cf8149b2d7"
 KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
 SUNRepresentations = "1a50b95c-7aac-476d-a9ce-2bfc675fc617"
 
-[sources.TensorAlgebra]
-rev = "mf/concatenatepermconj"
-url = "https://github.com/ITensor/TensorAlgebra.jl"
-
 [extensions]
 GradedArraysGPUArraysExt = ["GPUArrays", "KernelAbstractions"]
 GradedArraysSUNRepresentationsExt = "SUNRepresentations"
