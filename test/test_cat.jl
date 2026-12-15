@@ -143,6 +143,15 @@ include("setup.jl")
             # Lazily conjugated and permuted inputs take the same path.
             b_lazy = conjed(permuteddims(dev(b_stored), perm))
             @test adapt(Array, TensorAlgebra.concatenate(1, dev(a), b_lazy)) ≈ r_ref
+            # Invalid inputs are rejected before anything is copied.
+            dest = similar(dev(r_ref))
+            @test_throws ArgumentError TensorAlgebra.concatenatepermconj!(
+                dest, 1, false, dev(a)
+            )
+            # Concatenated along leg 2, leg 1 of `a` doesn't match the destination's.
+            @test_throws DimensionMismatch TensorAlgebra.concatenatepermconj!(
+                dest, 2, false, dev(a), (1, 2, 3), false, dev(b), (1, 2, 3)
+            )
         end
     end
 

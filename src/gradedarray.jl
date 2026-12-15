@@ -1062,38 +1062,18 @@ end
 # An argument that is permuted, conjugated or split differently from the destination is first
 # permuted into the destination's split.
 function TensorAlgebra.concatenatepermconj!(dest::GradedArray, dims, args...)
-    iszero(length(args) % 3) || throw(
-        ArgumentError("expected the inputs as triples, got $(length(args)) arguments")
-    )
+    check_input(TensorAlgebra.concatenatepermconj!, dest, dims, args...)
     catdims = TensorAlgebra.dims2cat(dims)
     count(catdims) > 1 && TensorAlgebra.zero!(dest)
     nc = ndims_codomain(dest)
     targs = map(1:3:length(args)) do i
         isconj, a, perm = args[i], args[i + 1], args[i + 2]
-        ndims(a) == length(perm) == ndims(dest) || throw(
-            DimensionMismatch(
-                "each input and its permutation need the destination's $(ndims(dest)) " *
-                    "dimensions, got an input with $(ndims(a)) and a permutation of length " *
-                    "$(length(perm))"
-            )
+        isconj || Tuple(perm) ≠ ntuple(identity, ndims(a)) || ndims_codomain(a) ≠ nc ||
+            return to_tensormap(a)
+        perm_codomain, perm_domain = TensorAlgebra.bipartition(Tuple(perm), Val(nc))
+        return to_tensormap(
+            TensorAlgebra.bipermutedimsconj(isconj, a, perm_codomain, perm_domain)
         )
-        arg = a
-        if isconj || Tuple(perm) ≠ ntuple(identity, ndims(a)) || ndims_codomain(a) ≠ nc
-            perm_codomain, perm_domain = TensorAlgebra.bipartition(Tuple(perm), Val(nc))
-            arg = TensorAlgebra.bipermutedimsconj(isconj, a, perm_codomain, perm_domain)
-        end
-        for d in 1:ndims(dest)
-            iscat = d ≤ length(catdims) && catdims[d]
-            if !iscat && axes(arg, d) ≠ axes(dest, d)
-                throw(
-                    DimensionMismatch(
-                        "axis $d is not concatenated, so it must match: " *
-                            "$(axes(arg, d)) vs $(axes(dest, d))"
-                    )
-                )
-            end
-        end
-        return to_tensormap(arg)
     end
     _concatenate!(to_tensormap(dest), catdims, targs)
     return dest
