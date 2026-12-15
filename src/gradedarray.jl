@@ -1098,12 +1098,12 @@ function TensorAlgebra.concatenatepermconj!(dest::GradedArray, dims, args...)
         Warg = TK.space(targ)
         structure_arg = (TK.blockstructure(Warg), TK.subblockstructure(Warg))
         if !isempty(first(structure_arg))
-            runs = cat_runs(structure_arg, structure_dest, shifts)
+            indexmaps = blockindexmaps(structure_arg, structure_dest, shifts)
             for (c, ((nrows, ncols), r)) in pairs(first(structure_arg))
                 (nrows_dest, ncols_dest), r_dest = first(structure_dest)[c]
-                scatter_runs!(
+                copyto_indexmaps!(
                     tdest.data, r_dest, (nrows_dest, ncols_dest), targ.data, r,
-                    (nrows, ncols), runs[c]...
+                    (nrows, ncols), indexmaps[c]...
                 )
             end
         end
@@ -1119,19 +1119,19 @@ function TensorAlgebra.concatenatepermconj!(dest::GradedArray, dims, args...)
 end
 Base._cat(dims, as::GradedArray...) = TensorAlgebra.concatenate(dims, as...)
 
-# The rows (or columns) of a coupled block that an argument's block maps to, as contiguous runs
-# `(source start, destination start, length)`. Built from the subblock layout rather than one entry
+# For each coupled sector, where the rows and columns of an argument's block go in the
+# destination's block, as a row map and a column map. Each map is a list of
+# `source range => destination range` pairs of contiguous rows (or columns), rather than one entry
 # per row, since with every leg in the codomain a block has as many rows as entries.
-const CatRun = NTuple{3, Int}
-
 # `structure_arg` and `structure_dest` are the `blockstructure` and `subblockstructure` of each.
-function cat_runs(structure_arg, structure_dest, shifts::Tuple)
+function blockindexmaps(structure_arg, structure_dest, shifts::Tuple)
     blocks_arg, subblocks_arg = structure_arg
     blocks_dest, subblocks_dest = structure_dest
     (f₁, f₂), _ = first(pairs(subblocks_arg))
     N₁ = length(f₁.uncoupled)
     N₂ = length(f₂.uncoupled)
-    runs = Dict(c => (CatRun[], CatRun[]) for c in keys(blocks_arg))
+    IndexMap = Vector{Pair{UnitRange{Int}, UnitRange{Int}}}
+    indexmaps = Dict(c => (IndexMap(), IndexMap()) for c in keys(blocks_arg))
     # A codomain tree fixes the rows of every subblock it appears in, so each is mapped once.
     done₁ = Set{typeof(f₁)}()
     done₂ = Set{typeof(f₂)}()
@@ -1142,70 +1142,81 @@ function cat_runs(structure_arg, structure_dest, shifts::Tuple)
         sz_dest, _, offset_dest = subblocks_dest[(f₁, f₂)]
         col_arg, row_arg = divrem(offset - (first(range_arg) - 1), nrows_arg)
         col_dest, row_dest = divrem(offset_dest - (first(range_dest) - 1), nrows_dest)
-        rowruns, colruns = runs[c]
+        rowmap, colmap = indexmaps[c]
         if f₁ ∉ done₁
             push!(done₁, f₁)
-            subblock_runs!(
-                rowruns, row_arg, row_dest, ntuple(k -> sz[k], Val(N₁)),
+            subblock_indexmap!(
+                rowmap, row_arg, row_dest, ntuple(k -> sz[k], Val(N₁)),
                 ntuple(k -> sz_dest[k], Val(N₁)),
                 ntuple(k -> get(shifts[k], f₁.uncoupled[k], 0), Val(N₁))
             )
         end
         if f₂ ∉ done₂
             push!(done₂, f₂)
-            subblock_runs!(
-                colruns, col_arg, col_dest, ntuple(k -> sz[N₁ + k], Val(N₂)),
+            subblock_indexmap!(
+                colmap, col_arg, col_dest, ntuple(k -> sz[N₁ + k], Val(N₂)),
                 ntuple(k -> sz_dest[N₁ + k], Val(N₂)),
                 ntuple(k -> get(shifts[N₁ + k], f₂.uncoupled[k], 0), Val(N₂))
             )
         end
     end
-    return runs
+    return indexmaps
 end
 
-# The first leg is contiguous in both layouts, so each run covers at least its full extent.
-function subblock_runs!(
-        runs, start, start_dest, sz::NTuple{N, Int}, sz_dest::NTuple{N, Int},
+# The first leg is contiguous in both layouts, so each entry covers at least its full extent.
+function subblock_indexmap!(
+        indexmap, start, start_dest, sz::NTuple{N, Int}, sz_dest::NTuple{N, Int},
         shift::NTuple{N, Int}
     ) where {N}
-    N == 0 && return push_run!(runs, start + 1, start_dest + 1, 1)
+    N == 0 && return push_merged!(
+        indexmap, (start + 1):(start + 1) => (start_dest + 1):(start_dest + 1)
+    )
     lin_dest = LinearIndices(sz_dest)
     k = start
     @inbounds for J in CartesianIndices(Base.tail(sz))
         i_dest =
             lin_dest[CartesianIndex(first(shift) + 1, (Tuple(J) .+ Base.tail(shift))...)]
-        push_run!(runs, k + 1, start_dest + i_dest, first(sz))
-        k += first(sz)
+        len = first(sz)
+        i₁ = start_dest + i_dest
+        push_merged!(indexmap, (k + 1):(k + len) => i₁:(i₁ + len - 1))
+        k += len
     end
-    return runs
+    return indexmap
 end
 
-function push_run!(runs::Vector{CatRun}, s, d, len)
-    if !isempty(runs)
-        s₀, d₀, len₀ = last(runs)
-        if s₀ + len₀ == s && d₀ + len₀ == d
-            runs[end] = (s₀, d₀, len₀ + len)
-            return runs
+# Extends the last entry instead when both of its ranges continue into the new one.
+function push_merged!(indexmap, (s, d)::Pair)
+    if !isempty(indexmap)
+        s₀, d₀ = last(indexmap)
+        if last(s₀) + 1 == first(s) && last(d₀) + 1 == first(d)
+            indexmap[end] = first(s₀):last(s) => first(d₀):last(d)
+            return indexmap
         end
     end
-    push!(runs, (s, d, len))
-    return runs
+    push!(indexmap, s => d)
+    return indexmap
 end
 
 # Copy the block of `src` stored at `range_src` (with size `size_src`) into the block of `dest`
-# stored at `range_dest`, one `copyto!` per run of each column. `GradedArraysGPUArraysCoreExt`
-# replaces this on a GPU, where each `copyto!` would be its own transfer.
-function scatter_runs!(
+# stored at `range_dest`, one `copyto!` per entry of the row map for each column.
+# `GradedArraysGPUArraysCoreExt` replaces this on a GPU, where each `copyto!` would be its own
+# transfer.
+function copyto_indexmaps!(
         dest::AbstractVector, range_dest::AbstractUnitRange, size_dest::Tuple{Int, Int},
         src::AbstractVector, range_src::AbstractUnitRange, size_src::Tuple{Int, Int},
-        rowruns::Vector{CatRun}, colruns::Vector{CatRun}
+        rowmap, colmap
     )
     nrows_dest, nrows_src = first(size_dest), first(size_src)
-    @inbounds for (cs, cd, clen) in colruns, j in 0:(clen - 1)
-        col_dest = first(range_dest) - 1 + (cd + j - 1) * nrows_dest
-        col_src = first(range_src) - 1 + (cs + j - 1) * nrows_src
-        for (s, d, len) in rowruns
-            copyto!(dest, col_dest + d, src, col_src + s, len)
+    @inbounds for (cols_src, cols_dest) in colmap,
+            (j_src, j_dest) in zip(cols_src, cols_dest)
+
+        offset_dest = first(range_dest) - 1 + (j_dest - 1) * nrows_dest
+        offset_src = first(range_src) - 1 + (j_src - 1) * nrows_src
+        for (rows_src, rows_dest) in rowmap
+            copyto!(
+                dest, offset_dest + first(rows_dest), src, offset_src + first(rows_src),
+                length(rows_src)
+            )
         end
     end
     return dest

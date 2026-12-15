@@ -2,7 +2,7 @@ module GradedArraysGPUArraysCoreExt
 
 using Adapt: adapt
 using GPUArraysCore: AbstractGPUVector
-using GradedArrays: GradedArrays, CatRun, FusedGradedVector, Sector
+using GradedArrays: GradedArrays, FusedGradedVector, Sector
 using MatrixAlgebraKit: MatrixAlgebraKit as MAK
 using TensorKit: TensorKit as TK
 
@@ -34,29 +34,27 @@ function GradedArrays._twist!(
     return TK.twist!(t, Tuple(dims))
 end
 
-# One broadcast per coupled block through device index vectors, instead of a `copyto!` per run.
-function GradedArrays.scatter_runs!(
+# One broadcast per coupled block through device index vectors, instead of a `copyto!` per contiguous piece.
+function GradedArrays.copyto_indexmaps!(
         dest::AbstractGPUVector, range_dest::AbstractUnitRange, size_dest::Tuple{Int, Int},
         src::AbstractGPUVector, range_src::AbstractUnitRange, size_src::Tuple{Int, Int},
-        rowruns::Vector{CatRun}, colruns::Vector{CatRun}
+        rowmap, colmap
     )
     block_dest = reshape(view(dest, range_dest), size_dest)
     block_src = reshape(view(src, range_src), size_src)
-    rows = runindices(dest, rowruns, first(size_src))
-    cols = runindices(dest, colruns, last(size_src))
+    rows = indices_dest(dest, rowmap, first(size_src))
+    cols = indices_dest(dest, colmap, last(size_src))
     view(block_dest, rows, cols) .= block_src
     return dest
 end
 
-# A range for a single run, otherwise the indices copied to the device of `dest`.
-function runindices(dest::AbstractGPUVector, runs::Vector{CatRun}, n::Int)
-    if isone(length(runs))
-        _, d, len = only(runs)
-        return d:(d + len - 1)
-    end
+# The destination index of each of the `n` source indices: a range for a single entry, otherwise
+# the indices copied to the device of `dest`.
+function indices_dest(dest::AbstractGPUVector, indexmap, n::Int)
+    isone(length(indexmap)) && return last(only(indexmap))
     indices = Vector{Int}(undef, n)
-    for (s, d, len) in runs
-        indices[s:(s + len - 1)] .= d:(d + len - 1)
+    for (s, d) in indexmap
+        indices[s] .= d
     end
     return copyto!(similar(dest, Int, n), indices)
 end
