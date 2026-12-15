@@ -1155,7 +1155,7 @@ end
 
 # Copy the block of `src` stored at `r_src` (with size `size_src`) into the block of `dest` stored
 # at `r_dest` (with `nrows_dest` rows), sending row `i` to row `rows[i]` and column `j` to column
-# `cols[j]`. `GradedArraysGPUArraysCoreExt` replaces the whole per-argument copy on a GPU.
+# `cols[j]`. `GradedArraysGPUArraysExt` replaces the whole per-argument copy on a GPU.
 function copyblock!(
         dest::AbstractVector, r_dest, nrows_dest, src::AbstractVector, r_src, size_src,
         rows, cols

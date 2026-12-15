@@ -1,7 +1,7 @@
-module GradedArraysGPUArraysCoreExt
+module GradedArraysGPUArraysExt
 
 using Adapt: adapt
-using GPUArraysCore: AbstractGPUVector
+using GPUArrays: AbstractGPUVector
 using GradedArrays: GradedArrays, FusedGradedVector, Sector
 using KernelAbstractions: @index, @kernel, get_backend
 using MatrixAlgebraKit: MatrixAlgebraKit as MAK
