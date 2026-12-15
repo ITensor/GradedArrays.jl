@@ -1155,23 +1155,14 @@ end
 
 # Copy the block of `src` stored at `r_src` (with size `size_src`) into the block of `dest` stored
 # at `r_dest` (with `nrows_dest` rows), sending row `i` to row `rows[i]` and column `j` to column
-# `cols[j]`, with one broadcast.
+# `cols[j]`. `GradedArraysGPUArraysCoreExt` replaces the whole per-argument copy on a GPU.
 function copyblock!(
         dest::AbstractVector, r_dest, nrows_dest, src::AbstractVector, r_src, size_src,
         rows, cols
     )
     block_dest = reshape(view(dest, r_dest), nrows_dest, :)
-    block_src = reshape(view(src, r_src), size_src)
-    # Checked with the indices still on the host, since a check on the device would wait for it.
-    checkbounds(block_dest, rows, cols)
-    @inbounds view(block_dest, toindices(dest, rows), toindices(dest, cols)) .= block_src
+    view(block_dest, rows, cols) .= reshape(view(src, r_src), size_src)
     return dest
-end
-# A range when the indices are contiguous, otherwise the indices copied to the device of `a`.
-function toindices(a, indices)
-    iscontiguous = all(k -> indices[k] == first(indices) + k - 1, eachindex(indices))
-    !isempty(indices) && iscontiguous && return first(indices):last(indices)
-    return copyto!(similar(a, Int, length(indices)), indices)
 end
 # On the CPU, one `copyto!` per contiguous stretch of `rows` in each column is much faster than
 # copying element by element.
