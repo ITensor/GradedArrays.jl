@@ -1155,19 +1155,12 @@ end
 
 # Copy the block of `src` stored at `r_src` (with size `size_src`) into the block of `dest` stored
 # at `r_dest` (with `nrows_dest` rows), sending row `i` to row `rows[i]` and column `j` to column
-# `cols[j]`. `GradedArraysGPUArraysExt` replaces the whole per-argument copy on a GPU.
+# `cols[j]`. One `copyto!` per contiguous stretch of `rows` in each column is much faster than
+# copying element by element. `GradedArraysGPUArraysExt` replaces the whole per-argument copy on a
+# GPU.
 function copyblock!(
         dest::AbstractVector, r_dest, nrows_dest, src::AbstractVector, r_src, size_src,
         rows, cols
-    )
-    block_dest = reshape(view(dest, r_dest), nrows_dest, :)
-    view(block_dest, rows, cols) .= reshape(view(src, r_src), size_src)
-    return dest
-end
-# On the CPU, one `copyto!` per contiguous stretch of `rows` in each column is much faster than
-# copying element by element.
-function copyblock!(
-        dest::Vector, r_dest, nrows_dest, src::Vector, r_src, size_src, rows, cols
     )
     nrows_src = first(size_src)
     # The stretches `(first row, length)` of `rows` that are contiguous in `dest`.
