@@ -128,6 +128,16 @@ function FusedGradedVector{T}(::UndefInitializer, axis::AbstractGradedOneTo) whe
     return FusedGradedVector(Vector{T}(undef, sum(datalengths(axis); init = 0)), axis)
 end
 
+# Lets a caller forward its own buffer type, for example a GPU array.
+function FusedGradedVector{T, S, V}(
+        ::UndefInitializer, axis::AbstractGradedOneTo
+    ) where {T, S, V}
+    ax = FusedGradedOneTo(axis)
+    datalayout = sectordatalayout(ax)
+    buffer = V(undef, bufferlength(datalayout))
+    return FusedGradedVector{T, S, V}(buffer, ax, datalayout)
+end
+
 # Build from `sector => data` pairs, or a `Dictionary` keyed by sector. The sectors must be sorted
 # and unique.
 function fusedgradedvector(sectordata)
@@ -175,8 +185,7 @@ end
 
 # The generic `map` would scalar-index into a fresh array.
 function Base.map(f, v::FusedGradedVector)
-    blockdata = dictionary(s => map(f, b) for (s, b) in pairs(sectordata(v)))
-    return fusedgradedvector(blockdata)
+    return FusedGradedVector(map(f, v.buffer), axis(v), v.datalayout)
 end
 
 # ========================  setsectors  ========================
