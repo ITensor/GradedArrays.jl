@@ -3,7 +3,7 @@ using LinearAlgebra: dot, norm
 using MatrixAlgebraKit: truncrank
 using Mooncake: Mooncake
 using StableRNGs: StableRNG
-using TensorAlgebra: TensorAlgebra, MatricizeContract, bipermutedimsconjadd!,
+using TensorAlgebra: TensorAlgebra, MatricizeContract, bipermutedims, bipermutedimsconjadd!,
     bipermutedimsop, bipermutedimsopadd!, contract, contractalign, contractpermconjadd!,
     contractpermopadd!, contractpermopalign, eigh_full, left_polar, qr_compact, svd_compact,
     svd_trunc
@@ -156,6 +156,13 @@ function svd_trunc_loss(a, w)
     usvᴴ = contractalign(labels_a, us, (:c, :a, :r′), vᴴ, (:r′, :d, :b))
     return norm(s)^3 + real(dot(w, usvᴴ))
 end
+# Permuting the singular values as a `GradedArray` gives a dense result, whose cotangent is
+# projected back onto the diagonal of `s`.
+function svd_permute_loss(a, w)
+    s = svd_compact(a, labels_a, (:c, :a), (:d, :b))[2]
+    sᵀ = bipermutedims(GradedArray(s), (2,), (1,))
+    return real(dot(w, sᵀ)) + norm(sᵀ)^3
+end
 function qr_loss(a, w, w_projector)
     q, r = qr_compact(a, labels_a, (:c, :a), (:d, :b))
     qr = contractalign(labels_a, q, (:c, :a, :r), r, (:r, :d, :b))
@@ -185,6 +192,13 @@ end
     end
     @testset "svd_trunc" begin
         Mooncake.TestUtils.test_rule(rng, svd_trunc_loss, a, w; mode, is_primitive = false)
+    end
+    @testset "svd_compact, permuted singular values" begin
+        s = svd_compact(a, labels_a, (:c, :a), (:d, :b))[2]
+        sᵀ = bipermutedims(GradedArray(s), (2,), (1,))
+        Mooncake.TestUtils.test_rule(
+            rng, svd_permute_loss, a, randn_like(rng, sᵀ); mode, is_primitive = false
+        )
     end
     @testset "qr_compact" begin
         q = first(qr_compact(a, labels_a, (:c, :a), (:d, :b)))

@@ -82,7 +82,6 @@ function TensorAlgebra.projectto!(dest::FusedGradedDiagonal, src::FusedGradedMat
     copyto!(MAK.diagview(dest), LinearAlgebra.diag(src))
     return dest
 end
-TensorAlgebra.isrestrictedcotangent(::FusedGradedDiagonal) = true
 
 # A diagonal block and its diagonal carry the same quantum-dimension weight, so this holds for any
 # fusion style.

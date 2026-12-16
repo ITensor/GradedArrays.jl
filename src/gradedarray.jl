@@ -494,6 +494,9 @@ function tensormapspace(::Type{S}, axes_codomain::Tuple, axes_domain::Tuple) whe
 end
 
 to_tensormap(a::GradedArray) = to_tensormap(matricize(a), axes_codomain(a), axes_domain(a))
+function to_tensormap(m::AbstractFusedGradedMatrix)
+    return to_tensormap(m, axes_codomain(m), axes_domain(m))
+end
 function to_tensormap(m::FusedGradedMatrix, axes_codomain::Tuple, axes_domain::Tuple)
     # The inner constructor, since inferring the outer ones' dense-array branch is slow to compile.
     V = tensormapspace(sectortype(m), axes_codomain, axes_domain)
@@ -1214,9 +1217,6 @@ end
 function TensorAlgebra.projectto!(dest::GradedArray, src::GradedArray)
     TensorAlgebra.projectto!(matricize(dest), matricize(src, Val(ndims_codomain(dest))))
     return dest
-end
-function TensorAlgebra.isrestrictedcotangent(a::GradedArray)
-    return TensorAlgebra.isrestrictedcotangent(a.matricized)
 end
 
 # The `TensorMap` has sorted, merged axes, so for other axes the sector blocks are moved back to
