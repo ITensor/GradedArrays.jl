@@ -19,7 +19,9 @@ end
 # Like TensorKit's `TensorMap`, the graded array types are their own tangent types: the tangent
 # has the primal's axes and a buffer holding the tangent of the primal's buffer. So a gradient can
 # be converted to a `TensorMap` with `to_tensormap`, and its inner product is the one of the
-# primal, which weighs each block by the quantum dimension of its sector.
+# primal, which weighs each block by the quantum dimension of its sector. The methods below are
+# the interface listed in Mooncake's guide to custom tangent types
+# (`docs/src/developer_documentation/custom_tangent_type.md` in Mooncake.jl).
 
 for F in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal)
     @eval @foldable function Mooncake.tangent_type(

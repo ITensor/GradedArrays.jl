@@ -1,4 +1,4 @@
-using GradedArrays: GradedArray, U1, dual, fZ2, gradedrange, isdual, sectortype
+using GradedArrays: GradedArray, SU2, U1, dual, fZ2, gradedrange, isdual, sectortype
 using LinearAlgebra: dot, norm
 using MatrixAlgebraKit: truncrank
 using Mooncake: Mooncake
@@ -16,6 +16,12 @@ const mode = Mooncake.ReverseMode
 const graded_axes = (
     gradedrange([U1(0) => 1, U1(1) => 2, U1(-1) => 1]),
     gradedrange([fZ2(false) => 2, fZ2(true) => 1]),
+)
+# The non-abelian case runs only with `Float64` and skips the factorizations, to keep the
+# test time down.
+const linear_cases = (
+    Iterators.product(graded_axes, (Float64, ComplexF64))...,
+    (gradedrange([SU2(0) => 2, SU2(1 // 2) => 1]), Float64),
 )
 
 # A random array with the axes of `a` and the same codomain/domain split.
@@ -44,8 +50,8 @@ randn_like(rng, a::GradedArray) = randn_like(rng, eltype(a), a)
     end
 end
 
-@testset "MooncakeExt permutation ($(sectortype(g)), eltype=$elt)" for g in graded_axes,
-        elt in (Float64, ComplexF64)
+@testset "MooncakeExt permutation ($(sectortype(g)), eltype=$elt)" for (g, elt) in
+    linear_cases
 
     rng = StableRNG(1234)
     α = elt(0.7)
@@ -75,8 +81,8 @@ end
     end
 end
 
-@testset "MooncakeExt contraction ($(sectortype(g)), eltype=$elt)" for g in graded_axes,
-        elt in (Float64, ComplexF64)
+@testset "MooncakeExt contraction ($(sectortype(g)), eltype=$elt)" for (g, elt) in
+    linear_cases
 
     rng = StableRNG(1234)
     α = elt(0.7)

@@ -1210,6 +1210,9 @@ function TensorAlgebra.projectto!(dest::GradedArray, src::GradedArray)
     TensorAlgebra.projectto!(matricize(dest), matricize(src, Val(ndims_codomain(dest))))
     return dest
 end
+function TensorAlgebra.isrestrictedcotangent(a::GradedArray)
+    return TensorAlgebra.isrestrictedcotangent(a.matricized)
+end
 
 # The `TensorMap` has sorted, merged axes, so for other axes the sector blocks are moved back to
 # the stored order. TensorKit's `convert(Array, t)` widens the element type by the sector scalar
