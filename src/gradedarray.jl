@@ -401,7 +401,18 @@ function LinearAlgebra.lmul!(α::Number, fa::GradedArray)
     LinearAlgebra.lmul!(α, matricize(fa))
     return fa
 end
-LinearAlgebra.norm(fa::GradedArray, p::Real = 2) = LinearAlgebra.norm(matricize(fa), p)
+# For non-abelian sectors the blocks are stored in a fusion basis that depends on the
+# codomain/domain split, and changing the split recouples entries in a way that preserves only the
+# 2-norm. The fused types define their own dense form in the coupled basis, so they allow any `p`.
+function LinearAlgebra.norm(fa::GradedArray, p::Real = 2)
+    (p == 2 || isuniquefusion(fa)) || throw(
+        ArgumentError(
+            "`norm(a, p)` with `p ≠ 2` depends on the codomain/domain split for a non-abelian " *
+                "sector type. Use `p = 2` or convert to a dense array."
+        )
+    )
+    return LinearAlgebra.norm(matricize(fa), p)
+end
 Base.fill!(fa::GradedArray, v) = (fill!(matricize(fa), v); fa)
 Base.iszero(fa::GradedArray) = iszero(matricize(fa))
 

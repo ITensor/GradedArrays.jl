@@ -59,12 +59,12 @@ end
         end
     end
 
-    @testset "norm preserves the element type ($G, $T, p=$p)" for (G, g) in (
-                ("U1", gradedrange([U1(0) => 2, U1(1) => 3])),
-                ("SU2", gradedrange([SU2(0) => 2, SU2(1 // 2) => 1, SU2(1) => 1])),
+    @testset "norm preserves the element type ($G, $T, p=$p)" for (G, g, ps) in (
+                ("U1", gradedrange([U1(0) => 2, U1(1) => 3]), (1, 2, 3, Inf)),
+                ("SU2", gradedrange([SU2(0) => 2, SU2(1 // 2) => 1, SU2(1) => 1]), (2,)),
             ),
             T in (Float32, Float64),
-            p in (1, 2, 3, Inf)
+            p in ps
 
         @test norm(randn(T, g, dual(g)), p) isa T
     end
@@ -996,6 +996,46 @@ end
     @test norm(dev(a)) ≈ norm(ta)
     @test_throws DimensionMismatch dot(A, matricize(dev(randn((g,), (g,)))))
     @test_throws ArgumentError norm(A, 0)
+end
+
+@testset "p-norm of a GradedArray ($G, arraytype=$arrayt)" for (G, g) in (
+            ("U1", gradedrange([U1(0) => 2, U1(1) => 3])),
+            ("fZ2", gradedrange([fZ2(false) => 2, fZ2(true) => 3])),
+            ("SU2", gradedrange([SU2(0) => 2, SU2(1 // 2) => 1, SU2(1) => 1])),
+        ),
+        arrayt in arraytypes
+
+    dev = adapt(arrayt)
+    a = randn(ComplexF64, (g, g), (dual(g),))
+    ta = TensorKit.TensorMap(a)
+    @test norm(dev(a)) ≈ norm(ta)
+    @test norm(dev(a), 2) ≈ norm(ta)
+    for p in (1, 3, Inf)
+        if G == "SU2"
+            @test_throws ArgumentError norm(dev(a), p)
+            @test_throws ArgumentError normalize(dev(a), p)
+        else
+            @test norm(dev(a), p) ≈ norm(ta, p)
+        end
+    end
+end
+
+# The singular values form a diagonal in the coupled basis, so their `p`-norm is well defined for
+# any fusion style and truncation tolerances in any `p` must keep working.
+@testset "truncated SVD of an SU2 GradedArray with a p-norm tolerance ($trunc)" for trunc in
+    (
+        MAK.trunctol(; rtol = 0.02, p = 1),
+        MAK.trunctol(; rtol = 0.3, p = Inf),
+        MAK.truncerror(; rtol = 0.3, p = 1),
+    )
+    g = gradedrange([SU2(0) => 2, SU2(1 // 2) => 1, SU2(1) => 1])
+    a = randn((g, g), (g, g))
+    U, S, Vᴴ, ϵ = TensorAlgebra.svd_trunc(a, (1, 2), (3, 4); trunc)
+    tU, tS, tVᴴ, tϵ = TensorKit.svd_trunc(TensorKit.TensorMap(a); trunc)
+    @test 0 < size(S, 1) < size(matricize(a), 1)
+    @test size(S, 1) == TensorKit.dim(TensorKit.domain(tS))
+    @test ϵ ≈ tϵ
+    @test norm(S, 1) ≈ norm(tS, 1)
 end
 
 @testset "dot and norm of fused vectors, diagonals, and adjoints ($G, arraytype=$arrayt)" for (
