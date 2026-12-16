@@ -1,5 +1,5 @@
 using GradedArrays: GradedArray, SU2, U1, dual, fZ2, gradedrange, isdual, sectortype
-using LinearAlgebra: dot, norm
+using LinearAlgebra: dot, norm, tr
 using MatrixAlgebraKit: truncrank
 using Mooncake: Mooncake
 using StableRNGs: StableRNG
@@ -222,10 +222,24 @@ function eigh_loss(b, w)
     return norm(d)^3 + real(dot(w, vdvᴴ))
 end
 
+# `dot`, `norm` and `tr` weigh the blocks by quantum dimensions, which their rules must not count
+# twice, so they run for `SU2`.
+@testset "MooncakeExt reductions ($(sectortype(g)), eltype=$elt)" for (g, elt) in (
+        (g_su2, ComplexF64),
+    )
+    rng = StableRNG(1234)
+    m1 = TensorAlgebra.matricize(randn(rng, elt, (g, g), (g, g)))
+    m2 = TensorAlgebra.matricize(randn(rng, elt, (g, g), (g, g)))
+    Mooncake.TestUtils.test_rule(rng, dot, m1, m2; mode, is_primitive = true)
+    Mooncake.TestUtils.test_rule(rng, norm, m1, 1; mode, is_primitive = true)
+    Mooncake.TestUtils.test_rule(rng, tr, m1; mode, is_primitive = true)
+end
+
 # The factorizations run end to end, which compiles through their pullbacks, so they run for one
-# sector and element type.
+# sector and element type. The pullbacks act block by block without fermionic signs, so `SU2`,
+# whose quantum dimensions enter the inner product, covers them.
 @testset "MooncakeExt factorizations ($(sectortype(g)), eltype=$elt)" for (g, elt) in (
-        (g_fz2, ComplexF64),
+        (g_su2, ComplexF64),
     )
     rng = StableRNG(1234)
     a = randn(rng, elt, (g, g), (g, g))

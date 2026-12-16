@@ -2,10 +2,10 @@ module GradedArraysMooncakeExt
 
 using GradedArrays: AbstractGradedOneTo, AbstractOrientedSector, FusedGradedDiagonal,
     FusedGradedMatrix, FusedGradedOneToData, FusedGradedVector, GradedArray,
-    GradedOneToData, SectorDataLayout, SectorOneTo, buffer, setbuffer
+    GradedOneToData, SectorDataLayout, SectorOneTo, buffer, sectordata, setbuffer
 using LinearAlgebra: LinearAlgebra
 using Mooncake: Mooncake, @foldable, @is_primitive, CoDual, MinimalCtx, NoFData, NoRData,
-    NoTangent, primal, tangent, zero_fcodual
+    NoTangent, ReverseMode, primal, tangent, zero_fcodual
 using Random: AbstractRNG
 
 # Axes, sectors and data layouts are discrete.
@@ -111,6 +111,76 @@ for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal, :GradedA
             return Mooncake.__verify_fdata_value(c, buffer(p), buffer(t))
         end
     end
+end
+
+# Reductions
+# ----------
+# `dot`, `norm` and `tr` weigh each block by the quantum dimension of its sector. Derived
+# through the storage, their gradients would keep that weight, which the inner product of the
+# tangent counts again, so they get rules. In the gradients below the weights cancel. Forward
+# mode derives the tangents through the storage, which is correct there.
+
+# Adds `α * y` to the tangent `dx`, keeping the real part when `dx` is real.
+function add_scaled!(dx, y, α)
+    b = buffer(dx)
+    b .+= (eltype(b) <: Real ? real : identity).(α .* y)
+    return dx
+end
+
+for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal)
+    @eval begin
+        @is_primitive MinimalCtx ReverseMode Tuple{typeof(LinearAlgebra.dot), <:$T, <:$T}
+        function Mooncake.rrule!!(
+                ::CoDual{typeof(LinearAlgebra.dot)}, a_da::CoDual{<:$T}, b_db::CoDual{<:$T}
+            )
+            a, da = Mooncake.arrayify(a_da)
+            b, db = Mooncake.arrayify(b_db)
+            function dot_pullback(Δs)
+                add_scaled!(da, buffer(b), conj(Δs))
+                add_scaled!(db, buffer(a), Δs)
+                return NoRData(), NoRData(), NoRData()
+            end
+            return zero_fcodual(LinearAlgebra.dot(a, b)), dot_pullback
+        end
+
+        @is_primitive MinimalCtx ReverseMode Tuple{typeof(LinearAlgebra.norm), <:$T, Real}
+        function Mooncake.rrule!!(
+                ::CoDual{typeof(LinearAlgebra.norm)}, x_dx::CoDual{<:$T},
+                p_dp::CoDual{<:Real}
+            )
+            x, dx = Mooncake.arrayify(x_dx)
+            p = primal(p_dp)
+            isfinite(p) || throw(
+                ArgumentError("the reverse-mode rule of `norm` needs a finite `p`, got $p")
+            )
+            n = LinearAlgebra.norm(x, p)
+            function norm_pullback(Δn)
+                if !iszero(n)
+                    y = map(buffer(x)) do xᵢ
+                        return iszero(xᵢ) ? zero(xᵢ) : abs(xᵢ)^(p - 2) * xᵢ
+                    end
+                    add_scaled!(dx, y, Δn * n^(1 - p))
+                end
+                return NoRData(), NoRData(), Mooncake.zero_rdata(p)
+            end
+            return zero_fcodual(n), norm_pullback
+        end
+    end
+end
+
+@is_primitive MinimalCtx ReverseMode Tuple{typeof(LinearAlgebra.tr), <:FusedGradedMatrix}
+function Mooncake.rrule!!(
+        ::CoDual{typeof(LinearAlgebra.tr)}, m_dm::CoDual{<:FusedGradedMatrix}
+    )
+    m, dm = Mooncake.arrayify(m_dm)
+    function tr_pullback(Δt)
+        for block in sectordata(dm)
+            view(block, LinearAlgebra.diagind(block)) .+=
+                (eltype(block) <: Real ? real : identity)(Δt)
+        end
+        return NoRData(), NoRData()
+    end
+    return zero_fcodual(LinearAlgebra.tr(m)), tr_pullback
 end
 
 # Field access and construction
