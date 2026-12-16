@@ -13,11 +13,9 @@ function cotangent_twisted(isconj::Bool, a::GradedArray, perm_contracted, perm_o
     return twist!(copy(a), dims)
 end
 
-# A `GradedArray` storing a `FusedGradedDiagonal`, such as the singular values of `svd_compact`,
-# can't hold a general cotangent, so the pullbacks accumulate into a full array and project it
-# onto the diagonal afterwards.
-const DiagonalGradedArray =
-    GradedArray{<:Any, <:Any, <:Any, <:Any, <:Any, <:FusedGradedDiagonal}
+# A `DiagonalGradedArray`, such as the singular values of `svd_compact`, can't hold a general
+# cotangent, so the pullbacks accumulate into a full array and project it onto the diagonal
+# afterwards.
 fullcotangent(Δa) = Δa
 function fullcotangent(Δa::DiagonalGradedArray)
     return zero!(TA.similar_map(Δa, eltype(Δa), axes_codomain(Δa), axes_domain(Δa)))

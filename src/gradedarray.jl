@@ -32,6 +32,8 @@ struct GradedArray{
     end
 end
 const ConjGradedArray = TA.ConjArray{<:Any, <:Any, <:GradedArray}
+const DiagonalGradedArray{T, S, N, NC, ND, M <: FusedGradedDiagonal{T, S}, I} =
+    GradedArray{T, S, N, NC, ND, M, I}
 
 # Wrap a fused graded matrix as a rank-2 `GradedArray`, sharing storage.
 GradedArray(m::AbstractFusedGradedMatrix) = GradedArray(m, axes_codomain(m), axes_domain(m))
