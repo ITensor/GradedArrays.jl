@@ -10,8 +10,9 @@ using GradedArrays: FusedGradedDiagonal, FusedGradedMatrix, FusedGradedVector,
 using LinearAlgebra: I, tr
 using MatrixAlgebraKit: MatrixAlgebraKit as MAK
 using Random: randn!
-using TensorAlgebra: TensorAlgebra, contract, contractalign, hasbipartition,
-    linearbroadcasted, matricize, unmatricize
+using TensorAlgebra: TensorAlgebra, DirectPermute, NativeBackend, contract, contractalign,
+    hasbipartition, linearbroadcasted, matricize, unmatricize
+using TensorOperations: TensorOperations as TO
 using Test: @test, @test_throws, @testset
 
 include("setup.jl")
@@ -108,6 +109,46 @@ end
     with_block_indexing() do
         ap_block = ap[Block(2, 2)]
         @test Array(ap_block) ≈ permutedims(block_data)
+    end
+end
+
+@testset "permute algorithms and backends (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
+
+    g = gradedrange([U1(0) => 1, U1(1) => 2])
+    a = dev(randn((g,), (g,)))
+    @test TensorAlgebra.default_backend(TensorAlgebra.bipermutedimsconjadd!, (a, a)) ===
+        TO.DefaultBackend()
+    expected = permutedims(a, (2, 1))
+    for kwargs in (
+            (; alg = DirectPermute()),
+            (; backend = TO.DefaultBackend()),
+            (; backend = TO.StridedNative()),
+        )
+        dest = similar(expected)
+        TensorAlgebra.permutedims!(dest, a, (2, 1); kwargs...)
+        @test dest ≈ expected
+    end
+    @test_throws MethodError TensorAlgebra.permutedims!(
+        similar(expected), a, (2, 1); backend = NativeBackend()
+    )
+
+    s = dev(UniqueSectorArray(randn!(Matrix{Float64}(undef, 3, 2)), (U1(0), dual(U1(1)))))
+    @test TensorAlgebra.default_backend(TensorAlgebra.bipermutedimsconjadd!, (s, s)) ===
+        NativeBackend()
+    expected = permutedims(s, (2, 1))
+    for backend in (NativeBackend(), TO.DefaultBackend())
+        dest = permutedims(s, (2, 1))
+        fill!(dest, 0)
+        TensorAlgebra.permutedims!(dest, s, (2, 1); backend)
+        @test Array(dest) ≈ Array(expected)
+    end
+
+    m = dev(fusedgradedmatrix([U1(0), U1(1)] .=> [[1.0 2.0; 3.0 4.0], [5.0 0.0; 0.0 6.0]]))
+    for backend in (NativeBackend(), TO.DefaultBackend())
+        dest = similar(m)
+        TensorAlgebra.permutedims!(dest, m, (1, 2); backend)
+        @test dest == m
     end
 end
 

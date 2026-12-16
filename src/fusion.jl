@@ -37,7 +37,7 @@ end
 
 # `isconj` applies to the axes, making them dual.
 function TensorAlgebra.matricizeconjcopy(
-        isconj::Bool, a::UniqueSectorDelta, perm_codomain, perm_domain
+        isconj::Bool, a::UniqueSectorDelta, perm_codomain, perm_domain; kwargs...
     )
     ax_codomain = map(i -> TA.conjop(isconj)(axes(a, i)), perm_codomain)
     ax_codomain =
@@ -48,9 +48,11 @@ function TensorAlgebra.matricizeconjcopy(
     )
 end
 function TensorAlgebra.matricizeopcopy(
-        op, a::UniqueSectorDelta, perm_codomain, perm_domain
+        op, a::UniqueSectorDelta, perm_codomain, perm_domain; kwargs...
     )
-    return TensorAlgebra.matricizeconjcopy(TA.isopconj(op), a, perm_codomain, perm_domain)
+    return TensorAlgebra.matricizeconjcopy(
+        TA.isopconj(op), a, perm_codomain, perm_domain; kwargs...
+    )
 end
 
 # ========================  UniqueSectorArray matricize  ========================
@@ -83,15 +85,17 @@ function TensorAlgebra.matricizeopview(
     return TensorAlgebra.matricizeconjview(TA.isopconj(op), a, perm_codomain, perm_domain)
 end
 function TensorAlgebra.matricizeconjcopy(
-        isconj::Bool, a::UniqueSectorArray, perm_codomain, perm_domain
+        isconj::Bool, a::UniqueSectorArray, perm_codomain, perm_domain; kwargs...
     )
-    a_perm = TensorAlgebra.permutedimsconj(isconj, a, perm_codomain, perm_domain)
+    a_perm = TensorAlgebra.permutedimsconj(isconj, a, perm_codomain, perm_domain; kwargs...)
     return matricize(a_perm, Val(length(perm_codomain)))
 end
 function TensorAlgebra.matricizeopcopy(
-        op, a::UniqueSectorArray, perm_codomain, perm_domain
+        op, a::UniqueSectorArray, perm_codomain, perm_domain; kwargs...
     )
-    return TensorAlgebra.matricizeconjcopy(TA.isopconj(op), a, perm_codomain, perm_domain)
+    return TensorAlgebra.matricizeconjcopy(
+        TA.isopconj(op), a, perm_codomain, perm_domain; kwargs...
+    )
 end
 
 # ========================  sector array unmatricize  ========================

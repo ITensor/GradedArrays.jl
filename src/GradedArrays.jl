@@ -33,6 +33,7 @@ using TensorAlgebra: TensorAlgebra, TensorAlgebra as TA, BiTuple, bipartition,
     matricize, ndims_codomain, ndims_domain, permutedimsadd!, scale!, twist!, unmatricize,
     zero!
 using TensorKitSectors: TensorKitSectors as TKS
+using TensorOperations: TensorOperations as TO
 using TupleTools: TupleTools
 using VectorInterface: VectorInterface as VI
 

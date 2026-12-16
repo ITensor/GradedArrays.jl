@@ -5,10 +5,11 @@ using GradedArrays: GradedArray, Sector, U1, UniqueSectorArray, UniqueSectorDelt
     structureaxes, with_block_indexing, with_scalar_indexing
 using LinearAlgebra: Diagonal, dot
 using Random: randn!
-using TensorAlgebra: TensorAlgebra, MatricizeContract, contract, contractalign,
-    contractpermopadd!, matricize, matricizeop, permutedimsop, project, unmatricize,
-    unmatricize!, unmatricizeadd!, unproject
+using TensorAlgebra: TensorAlgebra, DirectPermute, MatricizeContract, contract,
+    contractalign, contractpermopadd!, matricize, matricizeop, permutedimsop, project,
+    unmatricize, unmatricize!, unmatricizeadd!, unproject
 using TensorKitSectors: TensorKitSectors as TKS
+using TensorOperations: TensorOperations as TO
 using Test: @test, @test_throws, @testset
 
 include("setup.jl")
@@ -646,6 +647,44 @@ end
     c, = contract(a1p, (-1, 1), a2, (-1, 2))
     @test Array(c) ≈ Array(c_ref)
     @test axes(c) == axes(c_ref)
+end
+
+# A graded contraction runs GradedArrays' own matricized algorithm by default and goes through
+# TensorKit when given a TensorOperations backend. Both have to place the same fermion signs.
+@testset "TensorKit contraction matches the graded one (eltype=$elt, arraytype=$arrayt)" for elt in
+        (
+            Float64,
+            ComplexF64,
+        ),
+        arrayt in arraytypes
+
+    dev = adapt(arrayt)
+    r = gradedrange([fP0 => 2, fP1 => 1])
+    for rc in (r, dual(r))
+        a1 = dev(randn(elt, (r, rc), (r,)))
+        a2 = dev(randn(elt, (r,), (rc, dual(r))))
+        l1, l2 = (:i, :j, :k), (:k, :l, :m)
+        operands = (
+            (a1, l1, a2, l2), (a2, l2, a1, l1),
+            (TensorAlgebra.conjed(a1), l1, TensorAlgebra.conjed(a2), l2),
+        )
+        for (b1, labels1, b2, labels2) in operands
+            c, = contract(b1, labels1, b2, labels2)
+            for kwargs in (
+                    (; backend = TO.DefaultBackend()),
+                    (; backend = TO.StridedBLAS()),
+                    (;
+                        alg = MatricizeContract(;
+                            permute_alg = DirectPermute(; backend = TO.StridedNative())
+                        ),
+                    ),
+                )
+                c_alt, = contract(b1, labels1, b2, labels2; kwargs...)
+                @test axes(c_alt) == axes(c)
+                @test Array(c_alt) ≈ Array(c)
+            end
+        end
+    end
 end
 
 # The right factor of a contraction takes a fast path when its bipermutation is the identity on
