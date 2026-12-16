@@ -231,7 +231,7 @@ end
     m1 = TensorAlgebra.matricize(randn(rng, elt, (g, g), (g, g)))
     m2 = TensorAlgebra.matricize(randn(rng, elt, (g, g), (g, g)))
     Mooncake.TestUtils.test_rule(rng, dot, m1, m2; mode, is_primitive = true)
-    Mooncake.TestUtils.test_rule(rng, norm, m1, 1; mode, is_primitive = true)
+    Mooncake.TestUtils.test_rule(rng, norm, m1, 2; mode, is_primitive = true)
     Mooncake.TestUtils.test_rule(rng, tr, m1; mode, is_primitive = true)
 end
 
