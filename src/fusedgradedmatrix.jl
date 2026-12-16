@@ -175,6 +175,10 @@ function Base.copyto!(dest::FusedGradedMatrix, src::FusedGradedMatrix)
     copyto!(dest.buffer, src.buffer)
     return dest
 end
+# Both hold only symmetric blocks, so projecting one onto the other is a copy.
+function TensorAlgebra.projectto!(dest::FusedGradedMatrix, src::FusedGradedMatrix)
+    return copyto!(dest, src)
+end
 
 # With unique fusion every block has weight one, so one reduction over the buffer replaces one per
 # block, and on a GPU one host synchronization per block.

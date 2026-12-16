@@ -85,5 +85,6 @@ include("gradedarray.jl")
 include("gradedarrayinterface.jl")
 include("vectorinterface.jl")
 include("gradedconstructors.jl")
+include("pullbacks.jl")
 
 end

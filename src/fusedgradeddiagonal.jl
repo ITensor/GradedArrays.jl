@@ -72,6 +72,12 @@ function LinearAlgebra.diag(d::FusedGradedDiagonal, k::Integer)
     return error("`diag` on a `FusedGradedDiagonal` supports only the main diagonal")
 end
 
+# Keep the diagonal of each block, dropping the entries a `FusedGradedDiagonal` can't hold.
+function TensorAlgebra.projectto!(dest::FusedGradedDiagonal, src::FusedGradedMatrix)
+    copyto!(MAK.diagview(dest), LinearAlgebra.diag(src))
+    return dest
+end
+
 # A diagonal block and its diagonal carry the same quantum-dimension weight, so this holds for any
 # fusion style.
 function LinearAlgebra.dot(a::FusedGradedDiagonal, b::FusedGradedDiagonal)

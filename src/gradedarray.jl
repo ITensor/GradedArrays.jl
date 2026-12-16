@@ -544,7 +544,7 @@ function TA.twist!(a::GradedArray, dims)
     return a
 end
 
-function _has_trivial_twist(t::TK.TensorMap, dims)
+function _has_trivial_twist(t::TK.AbstractTensorMap, dims)
     return all(k -> all(isone ∘ TKS.twist, TK.sectors(TK.space(t, k))), dims)
 end
 
@@ -562,6 +562,16 @@ function _twist!(t::TK.TensorMap, dims)
             dims
         )
         isone(θ) || TK.scale!(@inbounds(blocks[i]), θ)
+    end
+    return t
+end
+# Both legs of a diagonal block carry its coupled sector, so each leg in `dims` contributes the
+# twist of that sector.
+function _twist!(t::TK.DiagonalTensorMap, dims)
+    _has_trivial_twist(t, dims) && return t
+    for (c, b) in TK.blocks(t)
+        θ = TKS.twist(c)^length(dims)
+        isone(θ) || TK.scale!(b, θ)
     end
     return t
 end
@@ -1192,6 +1202,12 @@ end
 # The generic `projectto!` would scalar-index and error on a forbidden block.
 function TensorAlgebra.projectto!(dest::GradedArray, src::AbstractArray)
     TensorAlgebra.projectto!(to_tensormap(dest), src)
+    return dest
+end
+# A graded source holds only symmetric blocks, so it is projected block by block at the stored
+# split of `dest`, for example onto the diagonal of a diagonal `dest`.
+function TensorAlgebra.projectto!(dest::GradedArray, src::GradedArray)
+    TensorAlgebra.projectto!(matricize(dest), matricize(src, Val(ndims_codomain(dest))))
     return dest
 end
 
