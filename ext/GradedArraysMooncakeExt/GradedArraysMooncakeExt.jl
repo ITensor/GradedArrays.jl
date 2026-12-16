@@ -46,7 +46,6 @@ for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal, :GradedA
         @foldable Mooncake.fdata_type(::Type{X}) where {X <: $T} = X
         @foldable Mooncake.rdata_type(::Type{<:$T}) = NoRData
         Mooncake.tangent(x::$T, ::NoRData) = x
-        Mooncake.to_cr_tangent(x::$T) = x
 
         # Matrix factorization rules get the primal and tangent through `arrayify`.
         Mooncake.arrayify(x_dx::CoDual{<:$T}) = (primal(x_dx), tangent(x_dx))
@@ -103,7 +102,6 @@ for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal, :GradedA
             )
             return Mooncake.TestUtils.populate_address_map_internal(m, buffer(p), buffer(t))
         end
-        @inline Mooncake.TestUtils.__get_data_field(x::$T, n) = getfield(x, n)
         function Mooncake.__verify_fdata_value(c::IdDict{Any, Nothing}, p::$T, t::$T)
             axes(p) == axes(t) || throw(
                 Mooncake.InvalidFDataException(
