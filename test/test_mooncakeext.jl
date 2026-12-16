@@ -12,17 +12,13 @@ using Test: @test, @testset
 # Mooncake can't differentiate through `JLArray` (its tangent type is not an array), so these
 # tests use `Array` storage only.
 
+# Each `test_rule` call compiles for its exact argument types, which dominates the test time, so
+# each code path is checked for one sector and element type: `U1` for an abelian sector, `SU2` for
+# the quantum dimensions in the inner product, and `fZ2` for the fermionic signs.
 const mode = Mooncake.ReverseMode
-const graded_axes = (
-    gradedrange([U1(0) => 1, U1(1) => 2, U1(-1) => 1]),
-    gradedrange([fZ2(false) => 2, fZ2(true) => 1]),
-)
-# The non-abelian case runs only with `Float64` and skips the factorizations, to keep the
-# test time down.
-const linear_cases = (
-    Iterators.product(graded_axes, (Float64, ComplexF64))...,
-    (gradedrange([SU2(0) => 2, SU2(1 // 2) => 1]), Float64),
-)
+const g_u1 = gradedrange([U1(0) => 1, U1(1) => 2, U1(-1) => 1])
+const g_su2 = gradedrange([SU2(0) => 2, SU2(1 // 2) => 1])
+const g_fz2 = gradedrange([fZ2(false) => 2, fZ2(true) => 1])
 
 # A random array with the axes of `a` and the same codomain/domain split.
 function randn_like(rng, elt::Type, a::GradedArray)
@@ -32,7 +28,7 @@ end
 randn_like(rng, a::GradedArray) = randn_like(rng, eltype(a), a)
 
 @testset "MooncakeExt tangent types" begin
-    g = first(graded_axes)
+    g = g_u1
     a = randn(Float64, (g, g), (g,))
     m = TensorAlgebra.matricize(a)
     for x in (g, dual(g), axes(m, 1), U1(1), fZ2(true), m.datalayout)
@@ -61,8 +57,7 @@ for f in (
 end
 
 @testset "MooncakeExt tangent interface ($(sectortype(g)), eltype=$elt)" for (g, elt) in (
-        (first(graded_axes), Float64),
-        (gradedrange([SU2(0) => 2, SU2(1 // 2) => 1]), ComplexF64),
+        (g_su2, ComplexF64),
     )
     rng = StableRNG(1234)
     a = randn(rng, elt, (g, g), (g,))
@@ -73,23 +68,43 @@ end
     end
 end
 
-@testset "MooncakeExt permutation ($(sectortype(g)), eltype=$elt)" for (g, elt) in
-    linear_cases
+# A fermionic permutation picks up signs, so the fermionic sector runs every permutation, which
+# move legs between the codomain and the domain in different ways.
+@testset "MooncakeExt permutation ($(sectortype(g)), op=$op, perm=$perm)" for (
+        g,
+        op,
+        perm,
+    ) in (
+        (g_u1, conj, ((3, 1), (2,))),
+        (g_su2, conj, ((3, 1), (2,))),
+        (g_fz2, conj, ((3, 1), (2,))),
+        (g_fz2, identity, ((3, 1), (2,))),
+        (g_fz2, identity, ((3,), (1, 2))),
+        (g_fz2, identity, ((), (3, 2, 1))),
+    )
+    rng = StableRNG(1234)
+    elt = ComplexF64
+    α = elt(0.7)
+    β = elt(1.3)
+    src = randn(rng, elt, (g, dual(g)), (g,))
+    dest = bipermutedimsop(op, src, perm...)
+    Mooncake.TestUtils.test_rule(
+        rng, bipermutedimsopadd!, dest, op, src, perm..., α, β; mode, is_primitive = true
+    )
+end
 
+@testset "MooncakeExt permutation ($(sectortype(g)), eltype=$elt)" for (g, elt) in (
+        (g_fz2, ComplexF64),
+    )
     rng = StableRNG(1234)
     α = elt(0.7)
     β = elt(1.3)
     src = randn(rng, elt, (g, dual(g)), (g,))
-    @testset "op=$op, perm=$perm" for op in (identity, conj),
-            perm in (((3, 1), (2,)), ((3,), (1, 2)), ((), (3, 2, 1)))
-
-        dest = bipermutedimsop(op, src, perm...)
+    # The `Bool` form forwards to the rule of the `op` form, so checking one case is enough.
+    @testset "bipermutedimsconjadd!" begin
+        dest = bipermutedimsop(conj, src, (3, 1), (2,))
         Mooncake.TestUtils.test_rule(
-            rng, bipermutedimsopadd!, dest, op, src, perm..., α, β;
-            mode, is_primitive = true
-        )
-        Mooncake.TestUtils.test_rule(
-            rng, bipermutedimsconjadd!, dest, op === conj, src, perm..., α, β;
+            rng, bipermutedimsconjadd!, dest, true, src, (3, 1), (2,), α, β;
             mode, is_primitive = true
         )
     end
@@ -104,63 +119,66 @@ end
     end
 end
 
-@testset "MooncakeExt contraction ($(sectortype(g)), eltype=$elt)" for (g, elt) in
-    linear_cases
-
+# `a1[i, j, k] a2[k, j, l] -> a_dest[l, i]`. The fermionic contraction twist depends on the arrows
+# of the legs and on conjugation, so the fermionic sector runs every conjugation of the factors.
+# The contracted legs `j` and `k` of `a1` point in opposite directions, and so do those of `a2`,
+# so each case twists some contracted legs and not others, and a conjugated `a1` also twists its
+# open leg.
+@testset "MooncakeExt contraction ($(sectortype(g)), op1=$op1, op2=$op2, split=$split)" for (
+        g, op1, op2, (ncodomain1, split),
+    ) in (
+        (g_u1, conj, identity, (1, ((2,), (1,)))),
+        (g_su2, conj, identity, (1, ((2,), (1,)))),
+        (g_fz2, identity, identity, (1, ((2,), (1,)))),
+        (g_fz2, conj, identity, (1, ((2,), (1,)))),
+        (g_fz2, identity, conj, (1, ((2,), (1,)))),
+        (g_fz2, conj, conj, (1, ((2,), (1,)))),
+        (g_fz2, identity, identity, (2, ((), (1, 2)))),
+    )
     rng = StableRNG(1234)
+    elt = ComplexF64
     α = elt(0.7)
     β = elt(1.3)
-    # `a1[i, j, k] a2[k, j, l] -> a_dest[l, i]`, with the arrows on the contracted legs `j` and
-    # `k` out, mixed or in, since the fermionic contraction twist depends on them.
-    @testset "op1=$op1, op2=$op2, arrows=$(map(isdual, arrows)), split=$split" for (
-                op1,
-                op2,
-            ) in (
-                (identity, identity), (conj, identity), (identity, conj), (conj, conj),
-            ),
-            arrows in ((g, g, g), (g, dual(g), g), (g, dual(g), dual(g))),
-            (ncodomain1, split) in ((1, ((2,), (1,))), (2, ((), (1, 2))))
-
-        a1 = randn(
-            rng, elt, arrows[1:ncodomain1], map(dual, arrows[(ncodomain1 + 1):end])
-        )
-        # The contracted legs of `op2.(a2)` are dual to those of `op1.(a1)`, and `conj` dualizes.
-        axes2 = map((dual(op1(axes(a1, 3))), dual(op1(axes(a1, 2))), g)) do ax
-            return op2 === conj ? dual(ax) : ax
-        end
-        a2 = randn(rng, elt, axes2[1:1], map(dual, axes2[2:3]))
-        a_dest = contractpermopalign(
-            split..., op1, a1, (1,), (3, 2), op2, a2, (1, 2), (3,)
-        )
+    arrows = (g, dual(g), g)
+    a1 = randn(rng, elt, arrows[1:ncodomain1], map(dual, arrows[(ncodomain1 + 1):end]))
+    # The contracted legs of `op2.(a2)` are dual to those of `op1.(a1)`, and `conj` dualizes.
+    axes2 = map((dual(op1(axes(a1, 3))), dual(op1(axes(a1, 2))), g)) do ax
+        return op2 === conj ? dual(ax) : ax
+    end
+    a2 = randn(rng, elt, axes2[1:1], map(dual, axes2[2:3]))
+    a_dest = contractpermopalign(split..., op1, a1, (1,), (3, 2), op2, a2, (1, 2), (3,))
+    Mooncake.TestUtils.test_rule(
+        rng, contractpermopadd!, MatricizeContract(), a_dest, split...,
+        op1, a1, (1,), (3, 2), op2, a2, (1, 2), (3,), α, β;
+        mode, is_primitive = true
+    )
+    # The `Bool` form forwards to the rule of the `op` form, so checking one case is enough.
+    if g === g_fz2 && op1 === conj && op2 === identity
         Mooncake.TestUtils.test_rule(
-            rng, contractpermopadd!, MatricizeContract(), a_dest, split...,
-            op1, a1, (1,), (3, 2), op2, a2, (1, 2), (3,), α, β;
+            rng, contractpermconjadd!, MatricizeContract(), a_dest, split...,
+            true, a1, (1,), (3, 2), false, a2, (1, 2), (3,), α, β;
             mode, is_primitive = true
         )
-        # The `Bool` form forwards to the rule of the `op` form, so checking one case is enough.
-        if arrows == (g, g, g) && ncodomain1 == 1
-            Mooncake.TestUtils.test_rule(
-                rng, contractpermconjadd!, MatricizeContract(), a_dest, split...,
-                op1 === conj, a1, (1,), (3, 2), op2 === conj, a2, (1, 2), (3,), α, β;
-                mode, is_primitive = true
-            )
-        end
     end
-    @testset "real and complex" begin
-        a1 = randn(rng, real(elt), (g,), (g, g))
-        a2 = randn(rng, complex(elt), (g, g), (g,))
-        Mooncake.TestUtils.test_rule(
-            rng, contract, a1, (:i, :j, :k), a2, (:k, :j, :l); mode, is_primitive = false
-        )
-    end
-    @testset "contract with labels" begin
-        a1 = randn(rng, elt, (g,), (g, g))
-        a2 = randn(rng, elt, (g, g), (g,))
-        Mooncake.TestUtils.test_rule(
-            rng, contractalign, (:l, :i), a1, (:i, :j, :k), a2, (:k, :j, :l);
-            mode, is_primitive = false
-        )
-    end
+end
+
+@testset "MooncakeExt contraction, real and complex ($(sectortype(g)))" for g in (g_fz2,)
+    rng = StableRNG(1234)
+    a1 = randn(rng, Float64, (g,), (g, g))
+    a2 = randn(rng, ComplexF64, (g, g), (g,))
+    Mooncake.TestUtils.test_rule(
+        rng, contract, a1, (:i, :j, :k), a2, (:k, :j, :l); mode, is_primitive = false
+    )
+end
+
+@testset "MooncakeExt contraction with labels ($(sectortype(g)))" for g in (g_su2,)
+    rng = StableRNG(1234)
+    a1 = randn(rng, ComplexF64, (g,), (g, g))
+    a2 = randn(rng, ComplexF64, (g, g), (g,))
+    Mooncake.TestUtils.test_rule(
+        rng, contractalign, (:l, :i), a1, (:i, :j, :k), a2, (:k, :j, :l);
+        mode, is_primitive = false
+    )
 end
 
 # The losses only depend on gauge-invariant quantities: the spectrum and the reconstructed input
@@ -204,9 +222,11 @@ function eigh_loss(b, w)
     return norm(d)^3 + real(dot(w, vdvᴴ))
 end
 
-@testset "MooncakeExt factorizations ($(sectortype(g)), eltype=$elt)" for g in graded_axes,
-        elt in (Float64, ComplexF64)
-
+# The factorizations run end to end, which compiles through their pullbacks, so they run for one
+# sector and element type.
+@testset "MooncakeExt factorizations ($(sectortype(g)), eltype=$elt)" for (g, elt) in (
+        (g_fz2, ComplexF64),
+    )
     rng = StableRNG(1234)
     a = randn(rng, elt, (g, g), (g, g))
     w = randn_like(rng, a)
