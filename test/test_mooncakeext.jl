@@ -50,6 +50,29 @@ randn_like(rng, a::GradedArray) = randn_like(rng, eltype(a), a)
     end
 end
 
+# `test_data` also runs inference and allocation checks through JET and AllocCheck, which can't
+# be test dependencies: JET needs a newer JuliaSyntax than the formatter in the docs environment
+# of this workspace. Mooncake's `test_hook` lets a test suite skip those checks.
+for f in (
+        Mooncake.TestUtils.test_opt, Mooncake.TestUtils.report_opt,
+        Mooncake.TestUtils.check_allocs,
+    )
+    @eval Mooncake.TestUtils.test_hook(_, ::typeof($f), args...; kws...) = nothing
+end
+
+@testset "MooncakeExt tangent interface ($(sectortype(g)), eltype=$elt)" for (g, elt) in (
+        (first(graded_axes), Float64),
+        (gradedrange([SU2(0) => 2, SU2(1 // 2) => 1]), ComplexF64),
+    )
+    rng = StableRNG(1234)
+    a = randn(rng, elt, (g, g), (g,))
+    m = TensorAlgebra.matricize(a)
+    s = svd_compact(a, (1, 2), (3,))[2]
+    @testset "$(nameof(typeof(x)))" for x in (a, m, s, s.diag)
+        Mooncake.TestUtils.test_data(rng, x)
+    end
+end
+
 @testset "MooncakeExt permutation ($(sectortype(g)), eltype=$elt)" for (g, elt) in
     linear_cases
 
