@@ -171,7 +171,7 @@ end
 # ========================  bipermutedimsconjadd!  ========================
 
 function TensorAlgebra.bipermutedimsconjadd!(
-        alg::TensorAlgebra.NativePermute,
+        alg::TensorAlgebra.DirectPermute,
         y::AbstractSectorArray, isconj::Bool, x::AbstractSectorArray,
         perm_codomain, perm_domain,
         α::Number, β::Number
@@ -211,7 +211,7 @@ StridedViews.StridedView(a::UniqueSectorArray) = StridedViews.StridedView(data(a
 
 # Under unique fusion the reduced data is the dense array.
 function TensorAlgebra.bipermutedimsconjadd!(
-        alg::TensorAlgebra.NativePermute,
+        alg::TensorAlgebra.DirectPermute,
         y::AbstractArray, isconj::Bool, x::AbstractSectorArray,
         perm_codomain, perm_domain,
         α::Number, β::Number
@@ -231,7 +231,7 @@ function TensorAlgebra.bipermutedimsopadd!(
 end
 
 function TensorAlgebra.bipermutedimsconjadd!(
-        alg::TensorAlgebra.NativePermute,
+        alg::TensorAlgebra.DirectPermute,
         y::AbstractFusedGradedArray{<:Any, <:Any, N}, isconj::Bool,
         x::AbstractFusedGradedArray{<:Any, <:Any, N},
         perm_codomain, perm_domain,
@@ -295,7 +295,8 @@ end
 # `matricizeconj` with the fermionic contraction twist applied to the contracted legs of the right
 # factor (`side = :codomain`) or the left one (`side = :domain`), on a copy so `a` is untouched.
 function twisted_matricizeconj(
-        isconj::Bool, a::AbstractArray, perm_codomain, perm_domain, side::Symbol
+        isconj::Bool, a::AbstractArray, perm_codomain, perm_domain, side::Symbol;
+        kwargs...
     )
     side in (:codomain, :domain) ||
         throw(ArgumentError("`side` must be `:codomain` or `:domain`, got `$(repr(side))`"))
@@ -305,7 +306,7 @@ function twisted_matricizeconj(
         )
         copy(a)
     else
-        TensorAlgebra.permutedimsconj(isconj, a, perm_codomain, perm_domain)
+        TensorAlgebra.permutedimsconj(isconj, a, perm_codomain, perm_domain; kwargs...)
     end
     n = length(perm_codomain)
     side === :codomain ? twist_codomain!(a_twisted, n) : twist_domain!(a_twisted, n)

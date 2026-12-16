@@ -125,7 +125,7 @@ function Base.similar(
 end
 
 function TensorAlgebra.matricizeconjcopy(
-        isconj::Bool, d::FusedGradedDiagonal, perm_codomain, perm_domain
+        isconj::Bool, d::FusedGradedDiagonal, perm_codomain, perm_domain; kwargs...
     )
     length(perm_codomain) == 1 || throw(
         ArgumentError(
@@ -134,12 +134,14 @@ function TensorAlgebra.matricizeconjcopy(
     )
     !isconj && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain) &&
         return FusedGradedDiagonal(copy(MAK.diagview(d)))
-    return TensorAlgebra.permutedimsconj(isconj, d, perm_codomain, perm_domain)
+    return TensorAlgebra.permutedimsconj(isconj, d, perm_codomain, perm_domain; kwargs...)
 end
 function TensorAlgebra.matricizeopcopy(
-        op, d::FusedGradedDiagonal, perm_codomain, perm_domain
+        op, d::FusedGradedDiagonal, perm_codomain, perm_domain; kwargs...
     )
-    return TensorAlgebra.matricizeconjcopy(TA.isopconj(op), d, perm_codomain, perm_domain)
+    return TensorAlgebra.matricizeconjcopy(
+        TA.isopconj(op), d, perm_codomain, perm_domain; kwargs...
+    )
 end
 
 function allocate_output(
