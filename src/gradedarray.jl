@@ -68,6 +68,11 @@ Base.dataids(fa::GradedArray) = Base.dataids(matricize(fa))
 # Unwrapping `parent` repeatedly reaches the flat storage buffer, which `TensorAlgebra.data` uses.
 Base.parent(fa::GradedArray) = matricize(fa)
 
+buffer(fa::GradedArray) = buffer(matricize(fa))
+function setbuffer(fa::GradedArray, b)
+    b === buffer(fa) && return fa
+    return GradedArray(setbuffer(matricize(fa), b), axes_codomain(fa), axes_domain(fa))
+end
 function Adapt.adapt_structure(to, fa::GradedArray)
     return GradedArray(adapt(to, matricize(fa)), axes_codomain(fa), axes_domain(fa))
 end

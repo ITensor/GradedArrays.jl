@@ -2,7 +2,7 @@ module GradedArraysMooncakeExt
 
 using GradedArrays: AbstractGradedOneTo, AbstractOrientedSector, FusedGradedDiagonal,
     FusedGradedMatrix, FusedGradedOneToData, FusedGradedVector, GradedArray,
-    GradedOneToData, SectorDataLayout, SectorOneTo
+    GradedOneToData, SectorDataLayout, SectorOneTo, buffer, setbuffer
 using LinearAlgebra: LinearAlgebra
 using Mooncake: Mooncake, @foldable, @is_primitive, CoDual, MinimalCtx, NoFData, NoRData,
     NoTangent, primal, tangent, zero_fcodual
@@ -38,29 +38,6 @@ end
     TM = Mooncake.tangent_type(M)
     TM === NoTangent && return NoTangent
     return GradedArray{eltype(TM), S, N, NC, ND, TM, I}
-end
-
-# `buffer` is the storage of each type, and `setbuffer` a copy on new storage with the same axes.
-buffer(m::FusedGradedMatrix) = m.buffer
-buffer(v::FusedGradedVector) = v.buffer
-buffer(d::FusedGradedDiagonal) = buffer(d.diag)
-buffer(a::GradedArray) = buffer(a.matricized)
-
-function setbuffer(m::FusedGradedMatrix, b)
-    b === m.buffer && return m
-    return FusedGradedMatrix(b, m.axis_codomain, m.axis_domain, m.datalayout)
-end
-function setbuffer(v::FusedGradedVector, b)
-    b === v.buffer && return v
-    return FusedGradedVector(b, v.axis, v.datalayout)
-end
-function setbuffer(d::FusedGradedDiagonal, b)
-    b === buffer(d) && return d
-    return FusedGradedDiagonal(setbuffer(d.diag, b))
-end
-function setbuffer(a::GradedArray, b)
-    b === buffer(a) && return a
-    return GradedArray(setbuffer(a.matricized, b), a.axes_codomain, a.axes_domain)
 end
 
 for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal, :GradedArray)

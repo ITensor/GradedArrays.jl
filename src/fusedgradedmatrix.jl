@@ -147,10 +147,13 @@ axes_domain(m::FusedGradedMatrix) = (m.axis_domain,)
 Base.dataids(m::FusedGradedMatrix) = Base.dataids(m.buffer)
 Base.parent(m::FusedGradedMatrix) = m.buffer
 
-function Adapt.adapt_structure(to, m::FusedGradedMatrix)
-    buffer = adapt(to, m.buffer)
-    return FusedGradedMatrix(buffer, m.axis_codomain, m.axis_domain, m.datalayout)
+# `buffer` is the flat storage, and `setbuffer` the same structure on new storage.
+buffer(m::FusedGradedMatrix) = m.buffer
+function setbuffer(m::FusedGradedMatrix, b)
+    b === buffer(m) && return m
+    return FusedGradedMatrix(b, m.axis_codomain, m.axis_domain, m.datalayout)
 end
+Adapt.adapt_structure(to, m::FusedGradedMatrix) = setbuffer(m, adapt(to, buffer(m)))
 
 # ========================  setsectors  ========================
 

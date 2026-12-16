@@ -186,9 +186,12 @@ axes_domain(v::FusedGradedVector) = ()
 Base.dataids(v::FusedGradedVector) = Base.dataids(v.buffer)
 Base.parent(v::FusedGradedVector) = v.buffer
 
-function Adapt.adapt_structure(to, v::FusedGradedVector)
-    return FusedGradedVector(adapt(to, v.buffer), v.axis, v.datalayout)
+buffer(v::FusedGradedVector) = v.buffer
+function setbuffer(v::FusedGradedVector, b)
+    b === buffer(v) && return v
+    return FusedGradedVector(b, v.axis, v.datalayout)
 end
+Adapt.adapt_structure(to, v::FusedGradedVector) = setbuffer(v, adapt(to, buffer(v)))
 
 # The generic `map` would scalar-index into a fresh array.
 function Base.map(f, v::FusedGradedVector)
