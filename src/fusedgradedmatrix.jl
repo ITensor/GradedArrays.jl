@@ -176,11 +176,25 @@ function Base.copyto!(dest::FusedGradedMatrix, src::FusedGradedMatrix)
     return dest
 end
 
+# With unique fusion every block has weight one, so one reduction over the buffer replaces one per
+# block, and on a GPU one host synchronization per block.
+function _dot_maybeunique(::TKS.UniqueFusion, a::FusedGradedMatrix, b::FusedGradedMatrix)
+    return LinearAlgebra.dot(a.buffer, b.buffer)
+end
+function _norm_maybeunique(::TKS.UniqueFusion, m::FusedGradedMatrix, p::Real)
+    return LinearAlgebra.norm(m.buffer, p)
+end
+
 # Only for square blocks: with rectangular blocks the main diagonal leaves the blocks, so it is not
 # the concatenation of the block diagonals.
 function LinearAlgebra.diag(m::FusedGradedMatrix)
     checksquare(m)
-    return fusedgradedvector(map(MAK.diagview, sectordata(m)))
+    v = similar(m, eltype(m), axis_codomain(m))
+    dest = sectordata(v)
+    for (s, b) in pairs(sectordata(m))
+        copyto!(dest[s], MAK.diagview(b))
+    end
+    return v
 end
 function LinearAlgebra.diag(m::FusedGradedMatrix, k::Integer)
     return error("`diag` on a `FusedGradedMatrix` supports only the main diagonal")

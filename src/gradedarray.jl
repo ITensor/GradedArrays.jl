@@ -109,7 +109,7 @@ Base.view(a::GradedArray{T, <:Any, 1}, I::Block{1}) where {T} = viewblock(a, I)
 # a no-argument call at N=0.
 Base.getindex(a::GradedArray{<:Any, <:Any, 0}) = TK.scalar(to_tensormap(a))
 function Base.setindex!(a::GradedArray{<:Any, <:Any, 0}, value)
-    only(values(sectordata(matricize(a))))[begin] = value
+    fill!(only(values(sectordata(matricize(a)))), value)
     return a
 end
 
@@ -1048,14 +1048,141 @@ function TensorAlgebra.unmatricizeadd!(
 end
 
 # ============================  concatenation  ============================
-# Abelian only. `cat` / `directsum` will be reimplemented for non-abelian fusion.
-function TensorAlgebra.concatenate!(dest::GradedArray, dims, args...)
-    with_block_indexing() do
-        return concatenate_sparse!(blocks(dest), dims, blocks.(args)...)
+# Concatenation moves no legs, so each fusion-tree subblock of an argument is copied unchanged into
+# the same fusion tree of the destination, shifted along each concatenated leg by the degeneracy
+# the earlier arguments have in that leg's sector. Since the result axis appends sectors in
+# argument order, that shift is where the argument's part of the merged sector starts. This is
+# independent of the fusion rules, and the fermionic signs need no change.
+
+# The destination keeps the codomain/domain split of the first argument, so unpermuted arguments
+# with that split are copied without being rematricized.
+function TensorAlgebra.cat_similar(
+        ::GradedStyle,
+        ::Type{T},
+        ax,
+        a::GradedArray,
+        args...
+    ) where {T}
+    nc = ndims_codomain(a)
+    return TensorAlgebra.similar_map(a, T, ax[1:nc], map(conj, ax[(nc + 1):end]))
+end
+
+# An argument that is permuted, conjugated or split differently from the destination is first
+# permuted into the destination's split.
+function TensorAlgebra.concatenatepermconj!(dest::GradedArray, dims, args...)
+    check_input(TensorAlgebra.concatenatepermconj!, dest, dims, args...)
+    catdims = TensorAlgebra.dims2cat(dims)
+    count(catdims) > 1 && TensorAlgebra.zero!(dest)
+    nc = ndims_codomain(dest)
+    targs = map(1:3:length(args)) do i
+        isconj, a, perm = args[i], args[i + 1], args[i + 2]
+        isconj || Tuple(perm) ≠ ntuple(identity, ndims(a)) || ndims_codomain(a) ≠ nc ||
+            return to_tensormap(a)
+        perm_codomain, perm_domain = TensorAlgebra.bipartition(Tuple(perm), Val(nc))
+        return to_tensormap(
+            TensorAlgebra.bipermutedimsconj(isconj, a, perm_codomain, perm_domain)
+        )
     end
+    _concatenate!(to_tensormap(dest), catdims, targs)
     return dest
 end
 Base._cat(dims, as::GradedArray...) = TensorAlgebra.concatenate(dims, as...)
+
+# `targs` have the codomain/domain split of `tdest`.
+function _concatenate!(tdest::TK.TensorMap, catdims, targs::AbstractVector)
+    N₁ = TK.numout(tdest)
+    # Per leg, the degeneracy of each sector taken by the arguments placed so far. Only
+    # concatenated legs are ever updated, so the others shift by zero.
+    shifts = ntuple(_ -> Dict{TK.sectortype(tdest), Int}(), Val(TK.numind(tdest)))
+    for targ in targs
+        _concatenate!(tdest, targ, shifts)
+        W = TK.space(targ)
+        for d in eachindex(catdims)
+            catdims[d] || continue
+            V = d ≤ N₁ ? TK.codomain(W)[d] : TK.domain(W)[d - N₁]
+            for s in TK.sectors(V)
+                shifts[d][s] = get(shifts[d], s, 0) + TK.dim(V, s)
+            end
+        end
+    end
+    return tdest
+end
+
+# A subblock's rows depend only on its codomain fusion tree and its columns only on its domain
+# fusion tree, so the rows and columns of each block of `targ` are mapped to those of `tdest`
+# separately, and each block is then copied at once.
+function _concatenate!(
+        tdest::TK.TensorMap{<:Any, <:Any, N₁, N₂}, targ::TK.TensorMap, shifts::Tuple
+    ) where {N₁, N₂}
+    codomain(t) = ntuple(k -> t[k], Val(N₁))
+    domain(t) = ntuple(k -> t[N₁ + k], Val(N₂))
+    blocks, blocks_dest = TK.blockstructure(targ), TK.blockstructure(tdest)
+    subblocks_dest = TK.subblockstructure(tdest)
+    rows = Dict(c => Vector{Int}(undef, nrows) for (c, ((nrows, _), _)) in pairs(blocks))
+    cols = Dict(c => Vector{Int}(undef, ncols) for (c, ((_, ncols), _)) in pairs(blocks))
+    for ((f₁, f₂), (sz, _, offset)) in pairs(TK.subblockstructure(targ))
+        c = f₁.coupled
+        (nrows, _), r = blocks[c]
+        (nrows_dest, _), r_dest = blocks_dest[c]
+        sz_dest, _, offset_dest = subblocks_dest[(f₁, f₂)]
+        col, row = divrem(offset - first(r) + 1, nrows)
+        col_dest, row_dest = divrem(offset_dest - first(r_dest) + 1, nrows_dest)
+        uncoupled = (f₁.uncoupled..., f₂.uncoupled...)
+        shift = ntuple(k -> get(shifts[k], uncoupled[k], 0), Val(N₁ + N₂))
+        destindices!(
+            rows[c], row, row_dest, codomain(sz), codomain(sz_dest), codomain(shift)
+        )
+        destindices!(cols[c], col, col_dest, domain(sz), domain(sz_dest), domain(shift))
+    end
+    for (c, (sz, r)) in pairs(blocks)
+        (nrows_dest, _), r_dest = blocks_dest[c]
+        copyblock!(tdest.data, r_dest, nrows_dest, targ.data, r, sz, rows[c], cols[c])
+    end
+    return tdest
+end
+
+# Copy the block of `src` stored at `r_src` (with size `size_src`) into the block of `dest` stored
+# at `r_dest` (with `nrows_dest` rows), sending row `i` to row `rows[i]` and column `j` to column
+# `cols[j]`. One `copyto!` per contiguous stretch of `rows` in each column is much faster than
+# copying element by element. `GradedArraysGPUArraysExt` replaces the whole per-argument copy on a
+# GPU.
+function copyblock!(
+        dest::AbstractVector, r_dest, nrows_dest, src::AbstractVector, r_src, size_src,
+        rows, cols
+    )
+    nrows_src = first(size_src)
+    # The stretches `(first row, length)` of `rows` that are contiguous in `dest`.
+    stretches = Tuple{Int, Int}[]
+    i = 1
+    while i ≤ nrows_src
+        len = 1
+        while i + len ≤ nrows_src && rows[i + len] == rows[i] + len
+            len += 1
+        end
+        push!(stretches, (i, len))
+        i += len
+    end
+    for (j, j_dest) in enumerate(cols)
+        offset_dest = first(r_dest) - 1 + (j_dest - 1) * nrows_dest
+        offset_src = first(r_src) - 1 + (j - 1) * nrows_src
+        for (i, len) in stretches
+            copyto!(dest, offset_dest + rows[i], src, offset_src + i, len)
+        end
+    end
+    return dest
+end
+
+# The rows (or columns) of the destination's block that the rows of a subblock of an argument go
+# to. The subblock's rows start after `start` in the argument's block and its rows of the
+# destination after `start_dest`. Along each leg, `sz` and `sz_dest` are the degeneracies of the
+# subblock's sector and `shift` is where the argument's part of it starts.
+function destindices!(indices, start, start_dest, sz, sz_dest, shift)
+    lin_dest = LinearIndices(sz_dest)
+    for (k, I) in enumerate(CartesianIndices(sz))
+        indices[start + k] = start_dest + lin_dest[CartesianIndex(Tuple(I) .+ shift)]
+    end
+    return indices
+end
 
 # ============================  project (dense -> symmetric)  ============================
 

@@ -18,7 +18,7 @@ function Base.setindex!(b::FusedGradedMatrixBlocks, value, I::Int...)
     return setindex!_sparse(b, value, I...)
 end
 
-# Materialized `Vector`s in the same block order, so `concatenate_sparse!` can zip the two.
+# Materialized `Vector`s in the same block order, so the two can be zipped.
 function eachstoredindex(::IndexCartesian, b::FusedGradedMatrixBlocks)
     return [CartesianIndex(Int.(Tuple(bI))) for bI in eachblockstoredindex(b.parent)]
 end

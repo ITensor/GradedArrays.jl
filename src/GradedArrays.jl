@@ -24,7 +24,7 @@ using Adapt: Adapt, adapt
 using BlockArrays: BlockArrays, AbstractBlockVector, AbstractBlockedUnitRange, Block,
     BlockIndexRange, BlockVector, BlockedArray, BlockedOneTo, block, blockedrange,
     blocklasts, blocklength, blocklengths, blocks, eachblockaxes1
-using Dictionaries: Dictionaries, Dictionary, dictionary, gettoken, gettokenvalue
+using Dictionaries: Dictionaries, Dictionary, gettoken, gettokenvalue
 using HalfIntegers: HalfInt, twice
 using LinearAlgebra: LinearAlgebra, Adjoint, Diagonal, dot, kron, mul!
 using Random: Random, AbstractRNG, rand!, randn!
