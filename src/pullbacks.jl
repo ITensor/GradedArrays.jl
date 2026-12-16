@@ -22,6 +22,7 @@ function fullcotangent(Δa::DiagonalGradedArray)
 end
 
 function TA.contractpermconjadd_pullback!(
+        algorithm::TA.ContractAlgorithm,
         Δa_dest, Δa1, Δa2, a_dest::GradedArray, perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1::GradedArray, perm1_codomain, perm1_domain,
         isconj2::Bool, a2::GradedArray, perm2_codomain, perm2_domain, α::Number, β::Number
@@ -46,7 +47,8 @@ function TA.contractpermconjadd_pullback!(
     a1′ = cotangent_twisted(isconj1, a1, perm1_domain, perm1_codomain)
     a2′ = cotangent_twisted(isconj2, a2, perm2_codomain, perm2_domain)
     _, _, _, _, Δβ = @invoke TA.contractpermconjadd_pullback!(
-        Δa_dest, Δa1_full, Δa2_full, a_dest::Any, perm_dest_codomain, perm_dest_domain,
+        algorithm::TA.ContractAlgorithm, Δa_dest, Δa1_full, Δa2_full, a_dest::Any,
+        perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1′::Any, perm1_codomain, perm1_domain,
         isconj2::Bool, a2′::Any, perm2_codomain, perm2_domain, α::Number, β::Number
     )
