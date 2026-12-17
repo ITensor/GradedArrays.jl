@@ -379,7 +379,7 @@ function SU{N}(a::Vararg{Int}) where {N}
 end
 SU{N, M}(a::Vararg{Int}) where {N, M} = SU{N, M}(a)
 function SU(::Vararg{Int})
-    throw(ArgumentError("`SU` needs its rank spelled out, as in `SU{3}(1, 1)`"))
+    return throw(ArgumentError("`SU` needs its rank spelled out, as in `SU{3}(1, 1)`"))
 end
 sector_labels(s::SU) = s.a
 # `SUNIrrep` takes its labels as a tuple rather than as varargs.

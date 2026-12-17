@@ -45,14 +45,14 @@ function GradedArrays._concatenate!(
     subblocks_dest = TK.subblockstructure(tdest)
     copies = [
         begin
-                sz_dest, strides_dest, offset_dest = subblocks_dest[(f₁, f₂)]
-                uncoupled = (f₁.uncoupled..., f₂.uncoupled...)
-                shift = ntuple(k -> get(shifts[k], uncoupled[k], 0), Val(N₁ + N₂))
-                (;
-                    sz, strides_src = strides, offset_src = offset, strides_dest,
-                    offset_dest = offset_dest + mapreduce(*, +, shift, strides_dest; init = 0),
-                )
-            end
+            sz_dest, strides_dest, offset_dest = subblocks_dest[(f₁, f₂)]
+            uncoupled = (f₁.uncoupled..., f₂.uncoupled...)
+            shift = ntuple(k -> get(shifts[k], uncoupled[k], 0), Val(N₁ + N₂))
+            (;
+                sz, strides_src = strides, offset_src = offset, strides_dest,
+                offset_dest = offset_dest + mapreduce(*, +, shift, strides_dest; init = 0),
+            )
+        end
             for ((f₁, f₂), (sz, strides, offset)) in pairs(TK.subblockstructure(targ))
     ]
     nwork = sum(c -> prod(c.sz), copies; init = 0)
