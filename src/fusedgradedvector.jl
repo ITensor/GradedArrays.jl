@@ -241,6 +241,11 @@ function Base.similar(
     return FusedGradedVector(similar(v.buffer, T, sum(datalengths(axis); init = 0)), axis)
 end
 
+function similar_fused(allocator, v::FusedGradedVector, ::Type{T}) where {T}
+    buffer = TA.similar_map(allocator, v.buffer, T, (Base.OneTo(length(v.buffer)),), ())
+    return FusedGradedVector(buffer, axis(v), v.datalayout)
+end
+
 # The generic fallback would allocate a `GradedArray` through `similar_map`.
 function TensorAlgebra.allocate_output(
         ::typeof(TA.bipermutedimsconjscale), isconj::Bool, src::FusedGradedVector,
@@ -253,7 +258,7 @@ function TensorAlgebra.allocate_output(
                 "`perm_codomain = $perm_codomain`, `perm_domain = $perm_domain`"
         )
     )
-    return similar(src, Base.promote_op(*, typeof(α), eltype(src)))
+    return similar_fused(allocator, src, Base.promote_op(*, typeof(α), eltype(src)))
 end
 
 # ========================  show  ========================

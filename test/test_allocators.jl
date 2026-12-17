@@ -1,7 +1,9 @@
+import MatrixAlgebraKit as MAK
 using Bumper: Bumper
-using GradedArrays: SU2, U1, dual, fU1, gradedrange
+using GradedArrays:
+    GradedArrays, FusedGradedDiagonal, FusedGradedMatrix, SU2, U1, dual, fU1, gradedrange
 using TensorAlgebra:
-    TensorAlgebra, DefaultAllocator, NativeBackend, contract, temporary_allocator
+    TensorAlgebra, DefaultAllocator, NativeBackend, contract, matricize, temporary_allocator
 using TensorOperations: TensorOperations as TO
 using Test: @test, @testset
 
@@ -27,6 +29,11 @@ end
 function TensorAlgebra.allocator_reset!(allocator::CountingAllocator, checkpoint)
     push!(allocator.log, :reset)
     return allocator
+end
+# Graded permutes run on TensorOperations, which can't allocate from this allocator. Its
+# default allocator is used there, so only the graded arrays' own storage is counted.
+function TensorAlgebra.to_tensoroperations_allocator(::CountingAllocator)
+    return TO.DefaultAllocator()
 end
 
 @testset "allocators (arraytype=$arrayt, sector=$S)" for arrayt in arraytypes,
@@ -73,8 +80,50 @@ end
         @test allocator.nallocs[] == 1
     end
 
-    # TensorOperations' allocators only serve `Array` storage.
+    @testset "fused matrices" begin
+        m = matricize(a, (1, 2), (3, 4))
+        @test m isa FusedGradedMatrix
+        # Through `Array`, since the SVD runs on the CPU.
+        d = dev(MAK.svd_compact(adapt(Array, m))[2])
+        @test d isa FusedGradedDiagonal
+        for x in (m, m', d, d')
+            allocator = CountingAllocator()
+            x_copy = TensorAlgebra.matricizeopcopy(
+                identity, x, (1,), (2,); allocator = temporary_allocator(allocator)
+            )
+            @test x_copy ≈ copy(x)
+            @test allocator.nallocs[] == 1
+            x_adj = TensorAlgebra.permutedimsconj(
+                true, x, (2,), (1,); allocator = temporary_allocator(allocator)
+            )
+            @test x_adj ≈ copy(x')
+            @test allocator.nallocs[] == 2
+        end
+        for x in (m, d)
+            allocator = CountingAllocator()
+            y = GradedArrays.allocate_output(*, x, x; allocator)
+            @test typeof(y) === typeof(x)
+            @test allocator.nallocs[] == 1
+        end
+    end
+
+    # TensorOperations' allocators and Bumper buffers only serve `Array` storage.
     arrayt === Array || continue
+
+    @testset "Bumper buffer on the native backend" begin
+        slab = Bumper.SlabBuffer()
+        current = slab.current
+        c, _ =
+            contract(a, labels_a, b, labels_b; backend = NativeBackend(), allocator = slab)
+        @test c ≈ c_ref
+        @test slab.current == current
+        c, _ = contract(
+            a, labels_a, b, labels_b;
+            backend = NativeBackend(), allocator = temporary_allocator(slab)
+        )
+        @test c ≈ c_ref
+        @test slab.current > current
+    end
 
     @testset "TensorOperations buffer" begin
         buffer = TO.BufferAllocator()

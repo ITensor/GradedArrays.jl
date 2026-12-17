@@ -487,14 +487,15 @@ function TensorAlgebra.check_input(
     return check_input(mul!, A, A, B, true, false)
 end
 
-# A fused matrix permute is a plain copy or adjoint, so its result is not taken from `allocator`.
 function TensorAlgebra.allocate_output(
         ::typeof(TA.bipermutedimsconjscale), isconj::Bool, src::AbstractFusedGradedMatrix,
         perm_codomain, perm_domain, α; allocator = TA.DefaultAllocator()
     )
     T = Base.promote_op(*, typeof(α), eltype(src))
-    !isconj && perm_codomain == (1,) && perm_domain == (2,) && return similar(src, T)
-    isconj && perm_codomain == (2,) && perm_domain == (1,) && return similar(src', T)
+    !isconj && perm_codomain == (1,) && perm_domain == (2,) &&
+        return similar_fused(allocator, src, T)
+    isconj && perm_codomain == (2,) && perm_domain == (1,) &&
+        return similar_fused(allocator, src', T)
     # Any other result has a dual first axis or a split other than `{1,1}`, which fused storage
     # cannot hold.
     return throw(

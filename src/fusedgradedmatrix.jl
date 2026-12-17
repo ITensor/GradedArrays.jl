@@ -224,8 +224,12 @@ function Base.similar(
     buffer = similar(m.buffer, T, bufferlength(datalayout))
     return FusedGradedMatrix(buffer, codomain, domain, datalayout)
 end
-# `similar` with the storage from `allocator`. The storage of a `FusedGradedMatrix` is one dense
-# vector, so it comes from any allocator that provides dense storage.
+# `similar` with the storage from `allocator`. The storage of a fused array is one dense vector,
+# so it comes from any allocator that provides dense storage.
+function similar_fused(allocator, m::FusedGradedMatrix, ::Type{T}) where {T}
+    buffer = TA.similar_map(allocator, m.buffer, T, (Base.OneTo(length(m.buffer)),), ())
+    return FusedGradedMatrix(buffer, axis_codomain(m), axis_domain(m), m.datalayout)
+end
 function similar_fused(
         allocator, m::FusedGradedMatrix, ::Type{T},
         codomain::FusedGradedOneTo{S}, domain::FusedGradedOneTo{S}
@@ -235,9 +239,6 @@ function similar_fused(
         allocator, m.buffer, T, (Base.OneTo(bufferlength(datalayout)),), ()
     )
     return FusedGradedMatrix(buffer, codomain, domain, datalayout)
-end
-function similar_fused(allocator, m, ::Type{T}, codomain, domain) where {T}
-    return similar(m, T, codomain, domain)
 end
 # A single axis gives a `FusedGradedVector`, as `similar(::Matrix, T, (n,))` gives a `Vector`.
 function Base.similar(

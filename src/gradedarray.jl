@@ -1049,7 +1049,8 @@ function TensorAlgebra.matricizeopview(
     return TensorAlgebra.matricizeconjview(TA.isopconj(op), m, perm_codomain, perm_domain)
 end
 function TensorAlgebra.matricizeconjcopy(
-        isconj::Bool, m::AbstractFusedGradedMatrix, perm_codomain, perm_domain; kwargs...
+        isconj::Bool, m::AbstractFusedGradedMatrix, perm_codomain, perm_domain;
+        allocator = TA.DefaultAllocator(), kwargs...
     )
     length(perm_codomain) == 1 || throw(
         ArgumentError(
@@ -1058,8 +1059,10 @@ function TensorAlgebra.matricizeconjcopy(
     )
     # A buffer copy, rather than a block-wise permute through `permutedimsconj`.
     !isconj && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain) &&
-        return copy(m)
-    return TensorAlgebra.permutedimsconj(isconj, m, perm_codomain, perm_domain; kwargs...)
+        return copyto!(similar_fused(TA.output_allocator(allocator), m, eltype(m)), m)
+    return TensorAlgebra.permutedimsconj(
+        isconj, m, perm_codomain, perm_domain; allocator, kwargs...
+    )
 end
 function TensorAlgebra.matricizeopcopy(
         op, m::AbstractFusedGradedMatrix, perm_codomain, perm_domain; kwargs...
