@@ -7,8 +7,8 @@ using Mooncake: Mooncake
 using StableRNGs: StableRNG
 using TensorAlgebra: TensorAlgebra, MatricizeContract, bipermutedims, bipermutedimsconjadd!,
     bipermutedimsop, bipermutedimsopadd!, contract, contractalign, contractpermconjadd!,
-    contractpermopadd!, contractpermopalign, eigh_full, left_polar, qr_compact, svd_compact,
-    svd_trunc
+    contractpermopadd!, contractpermopalign, eigh_full, eigh_vals, left_polar, qr_compact,
+    svd_compact, svd_trunc, svd_vals
 using Test: @test, @test_throws, @testset
 
 # Mooncake can't differentiate through `JLArray` (its tangent type is not an array), so these
@@ -214,6 +214,11 @@ function polar_loss(a, w)
     u, p = left_polar(a, (:a, :b, :c, :d), (:c, :a), (:d, :b))
     return real(dot(w, u)) + norm(p)^2
 end
+svd_vals_loss(a) = sum(svd_vals(a, (:a, :b, :c, :d), (:c, :a), (:d, :b)))
+function eigh_vals_loss(b)
+    h = contractalign((:a, :b, :a′, :b′), b, (:a, :b, :k), conj(b), (:a′, :b′, :k))
+    return minimum(eigh_vals(h, (1, 2), (3, 4)))
+end
 function eigh_loss(b, w)
     h = contractalign((:a, :b, :a′, :b′), b, (:a, :b, :k), conj(b), (:a′, :b′, :k))
     d, v = eigh_full(h, (1, 2), (3, 4))
@@ -306,5 +311,12 @@ end
         b = randn(rng, elt, (g, g), (g,))
         w_h = randn(rng, elt, (g, g), (g, g))
         Mooncake.TestUtils.test_rule(rng, eigh_loss, b, w_h; mode, is_primitive = false)
+    end
+    @testset "svd_vals" begin
+        Mooncake.TestUtils.test_rule(rng, svd_vals_loss, a; mode, is_primitive = false)
+    end
+    @testset "eigh_vals" begin
+        b = randn(rng, elt, (g, g), (g,))
+        Mooncake.TestUtils.test_rule(rng, eigh_vals_loss, b; mode, is_primitive = false)
     end
 end
