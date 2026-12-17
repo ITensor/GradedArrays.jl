@@ -1,7 +1,7 @@
 using AllocCheck: AllocCheck
 using GradedArrays: GradedArray, SU2, U1, dual, fZ2, gradedrange, isdual, sectortype
 using JET: JET
-using LinearAlgebra: dot, norm, tr
+using LinearAlgebra: diag, dot, norm, tr
 using MatrixAlgebraKit: truncrank
 using Mooncake: Mooncake
 using StableRNGs: StableRNG
@@ -234,6 +234,9 @@ end
     Mooncake.TestUtils.test_rule(rng, sum, abs2, m1; mode, is_primitive = true)
     Mooncake.TestUtils.test_rule(rng, maximum, m_real; mode, is_primitive = true)
     Mooncake.TestUtils.test_rule(rng, minimum, s; mode, is_primitive = true)
+    v = diag(s)
+    Mooncake.TestUtils.test_rule(rng, sum, abs2, v; mode, is_primitive = true)
+    Mooncake.TestUtils.test_rule(rng, maximum, v; mode, is_primitive = true)
 end
 
 # Other functions have no rule for non-abelian sectors, and abelian sectors derive them through

@@ -211,6 +211,7 @@ end
 
 # The stored blocks keyed by sector, in the order of the buffer.
 storedblocks(m::FusedGradedMatrix) = sectordata(m)
+storedblocks(v::FusedGradedVector) = sectordata(v)
 storedblocks(d::FusedGradedDiagonal) = sectordata(MAK.diagview(d))
 
 function rrule_reduction(op, f, a_da::CoDual, nargs::Int)
@@ -248,7 +249,7 @@ for (op, find) in ((:maximum, :findmax), (:minimum, :findmin))
     end
 end
 
-for T in (:FusedGradedMatrix, :FusedGradedDiagonal)
+for T in (:FusedGradedMatrix, :FusedGradedDiagonal, :FusedGradedVector)
     for op in (:sum, :maximum, :minimum)
         @eval begin
             function Mooncake._is_primitive(
