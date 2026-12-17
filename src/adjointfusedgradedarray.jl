@@ -55,6 +55,16 @@ function Base.similar(
     return similar(parent(a), T, codomain, domain)
 end
 
+function similar_fused(allocator, a::AdjointFusedGradedArray, ::Type{T}) where {T}
+    return similar_fused(allocator, parent(a), T, axis_codomain(a), axis_domain(a))
+end
+function similar_fused(
+        allocator, a::AdjointFusedGradedMatrix, ::Type{T},
+        codomain::FusedGradedOneTo{S}, domain::FusedGradedOneTo{S}
+    ) where {T, S}
+    return similar_fused(allocator, parent(a), T, codomain, domain)
+end
+
 # ---- dot and norm ----
 
 # Forwarding lets the parent use its own fast path, for example a reduction over its buffer.

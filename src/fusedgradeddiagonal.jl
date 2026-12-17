@@ -124,8 +124,29 @@ function Base.similar(
     return similar(parent(a), T)
 end
 
+function similar_fused(allocator, d::FusedGradedDiagonal, ::Type{T}) where {T}
+    return FusedGradedDiagonal(similar_fused(allocator, MAK.diagview(d), T))
+end
+function similar_fused(
+        allocator, d::FusedGradedDiagonal, ::Type{T},
+        codomain::FusedGradedOneTo{S}, domain::FusedGradedOneTo{S}
+    ) where {T, S}
+    datalayout = sectordatalayout(codomain, domain)
+    data = TA.similar_map(
+        allocator, d.diag.buffer, T, (Base.OneTo(bufferlength(datalayout)),), ()
+    )
+    return FusedGradedMatrix(data, codomain, domain, datalayout)
+end
+function similar_fused(
+        allocator, a::AdjointFusedGradedMatrix{<:Any, <:Any, <:FusedGradedDiagonal},
+        ::Type{T}
+    ) where {T}
+    return similar_fused(allocator, parent(a), T)
+end
+
 function TensorAlgebra.matricizeconjcopy(
-        isconj::Bool, d::FusedGradedDiagonal, perm_codomain, perm_domain; kwargs...
+        isconj::Bool, d::FusedGradedDiagonal, perm_codomain, perm_domain;
+        allocator = TA.DefaultAllocator(), kwargs...
     )
     length(perm_codomain) == 1 || throw(
         ArgumentError(
@@ -133,8 +154,10 @@ function TensorAlgebra.matricizeconjcopy(
         )
     )
     !isconj && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain) &&
-        return FusedGradedDiagonal(copy(MAK.diagview(d)))
-    return TensorAlgebra.permutedimsconj(isconj, d, perm_codomain, perm_domain; kwargs...)
+        return copyto!(similar_fused(TA.output_allocator(allocator), d, eltype(d)), d)
+    return TensorAlgebra.permutedimsconj(
+        isconj, d, perm_codomain, perm_domain; allocator, kwargs...
+    )
 end
 function TensorAlgebra.matricizeopcopy(
         op, d::FusedGradedDiagonal, perm_codomain, perm_domain; kwargs...
@@ -145,10 +168,11 @@ function TensorAlgebra.matricizeopcopy(
 end
 
 function allocate_output(
-        ::typeof(*), A::FusedGradedDiagonal, B::FusedGradedDiagonal
+        ::typeof(*), A::FusedGradedDiagonal, B::FusedGradedDiagonal;
+        allocator = TA.DefaultAllocator()
     )
     Tout = Base.promote_op(*, eltype(A), eltype(B))
-    return similar(A, Tout)
+    return similar_fused(allocator, A, Tout)
 end
 
 # ---- broadcasting ----

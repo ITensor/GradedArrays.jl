@@ -489,11 +489,13 @@ end
 
 function TensorAlgebra.allocate_output(
         ::typeof(TA.bipermutedimsconjscale), isconj::Bool, src::AbstractFusedGradedMatrix,
-        perm_codomain, perm_domain, α
+        perm_codomain, perm_domain, α; allocator = TA.DefaultAllocator()
     )
     T = Base.promote_op(*, typeof(α), eltype(src))
-    !isconj && perm_codomain == (1,) && perm_domain == (2,) && return similar(src, T)
-    isconj && perm_codomain == (2,) && perm_domain == (1,) && return similar(src', T)
+    !isconj && perm_codomain == (1,) && perm_domain == (2,) &&
+        return similar_fused(allocator, src, T)
+    isconj && perm_codomain == (2,) && perm_domain == (1,) &&
+        return similar_fused(allocator, src', T)
     # Any other result has a dual first axis or a split other than `{1,1}`, which fused storage
     # cannot hold.
     return throw(
@@ -535,12 +537,11 @@ function LinearAlgebra.mul!(
 end
 
 function allocate_output(
-        ::typeof(*),
-        A::AbstractFusedGradedMatrix,
-        B::AbstractFusedGradedMatrix
+        ::typeof(*), A::AbstractFusedGradedMatrix, B::AbstractFusedGradedMatrix;
+        allocator = TA.DefaultAllocator()
     )
     Tout = Base.promote_op(*, eltype(A), eltype(B))
-    return similar(B, Tout, axis_codomain(A), axis_domain(B))
+    return similar_fused(allocator, B, Tout, axis_codomain(A), axis_domain(B))
 end
 
 function Base.:(*)(A::AbstractFusedGradedMatrix, B::AbstractFusedGradedMatrix)

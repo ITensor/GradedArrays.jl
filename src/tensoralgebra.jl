@@ -296,7 +296,7 @@ end
 # factor (`side = :codomain`) or the left one (`side = :domain`), on a copy so `a` is untouched.
 function twisted_matricizeconj(
         isconj::Bool, a::AbstractArray, perm_codomain, perm_domain, side::Symbol;
-        kwargs...
+        allocator = TA.DefaultAllocator(), kwargs...
     )
     side in (:codomain, :domain) ||
         throw(ArgumentError("`side` must be `:codomain` or `:domain`, got `$(repr(side))`"))
@@ -304,9 +304,22 @@ function twisted_matricizeconj(
     if TensorAlgebra.isoutputview(
             TensorAlgebra.matricizeconj, isconj, a, perm_codomain, perm_domain
         )
-        copy(a)
+        output_allocator = TA.output_allocator(allocator)
+        if output_allocator === TA.DefaultAllocator()
+            copy(a)
+        else
+            copyto!(
+                TA.similar_map(
+                    output_allocator, a, eltype(a), GA.axes_codomain(a),
+                    GA.axes_domain(a)
+                ),
+                a
+            )
+        end
     else
-        TensorAlgebra.permutedimsconj(isconj, a, perm_codomain, perm_domain; kwargs...)
+        TensorAlgebra.permutedimsconj(
+            isconj, a, perm_codomain, perm_domain; allocator, kwargs...
+        )
     end
     n = length(perm_codomain)
     side === :codomain ? twist_codomain!(a_twisted, n) : twist_domain!(a_twisted, n)

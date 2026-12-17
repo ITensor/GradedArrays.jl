@@ -375,10 +375,19 @@ function TensorAlgebra.similar_map(
         axes_codomain::Tuple{Vararg{AbstractGradedOneTo}},
         axes_domain::Tuple{Vararg{AbstractGradedOneTo}}
     ) where {T}
+    return TensorAlgebra.similar_map(
+        TA.DefaultAllocator(), fa, T, axes_codomain, axes_domain
+    )
+end
+function TensorAlgebra.similar_map(
+        allocator, fa::GradedArray, ::Type{T},
+        axes_codomain::Tuple{Vararg{AbstractGradedOneTo}},
+        axes_domain::Tuple{Vararg{AbstractGradedOneTo}}
+    ) where {T}
     S = sectortype(fa)
     codomain = fuseaxes(S, axes_codomain)
     domain = fuseaxes(S, axes_domain)
-    m = similar(matricize(fa), T, codomain, domain)
+    m = similar_fused(allocator, matricize(fa), T, codomain, domain)
     return GradedArray(m, axes_codomain, axes_domain)
 end
 
@@ -515,12 +524,13 @@ function TensorAlgebra.default_backend(
 end
 function TensorAlgebra.bipermutedimsconjadd_direct!(
         backend::TO.AbstractBackend, y::GradedArray, isconj::Bool, x::GradedArray,
-        perm_codomain, perm_domain, α::Number, β::Number
+        perm_codomain, perm_domain, α::Number, β::Number; allocator = TA.DefaultAllocator()
     )
     # Dispatched at run time, so TensorKit's permutation only compiles when a call actually
     # permutes, and not for every caller that has a permuting branch.
     Base.inferencebarrier(TensorAlgebra.bipermutedimsconjadd_direct!)(
-        backend, to_tensormap(y), isconj, to_tensormap(x), perm_codomain, perm_domain, α, β
+        backend, to_tensormap(y), isconj, to_tensormap(x), perm_codomain, perm_domain, α, β;
+        allocator
     )
     return y
 end
@@ -528,7 +538,7 @@ end
 # the default algorithm and so would quietly permute with TensorKit.
 function TensorAlgebra.bipermutedimsconjadd_direct!(
         backend::TensorAlgebra.NativeBackend, y::GradedArray, isconj::Bool, x::GradedArray,
-        perm_codomain, perm_domain, α::Number, β::Number
+        perm_codomain, perm_domain, α::Number, β::Number; kwargs...
     )
     return throw(
         MethodError(
@@ -690,9 +700,9 @@ end
 # Any other split of a diagonal, and a lazy adjoint, is copied into a `FusedGradedMatrix`.
 function TensorAlgebra.allocate_output(
         ::typeof(unmatricize), m::AbstractFusedGradedMatrix, axes_codomain::Tuple,
-        axes_domain::Tuple
+        axes_domain::Tuple; allocator = TA.DefaultAllocator()
     )
-    dest = similar(m, eltype(m), axis_codomain(m), axis_domain(m))
+    dest = similar_fused(allocator, m, eltype(m), axis_codomain(m), axis_domain(m))
     check_input(unmatricize, dest, axes_codomain, axes_domain)
     return GradedArray(dest, axes_codomain, axes_domain)
 end
@@ -750,7 +760,7 @@ function TensorAlgebra.contractpermconjadd_matricize!(
         a_dest::GradedArray, biperm_dest_codomain, biperm_dest_domain,
         isconj1::Bool, a1::GradedArray, biperm1_codomain, biperm1_domain,
         isconj2::Bool, a2::GradedArray, biperm2_codomain, biperm2_domain,
-        α::Number, β::Number
+        α::Number, β::Number; allocator = TA.DefaultAllocator()
     )
     biperm_dest = (biperm_dest_codomain..., biperm_dest_domain...)
     invperm_codomain, invperm_domain =
@@ -767,20 +777,25 @@ function TensorAlgebra.contractpermconjadd_matricize!(
         isconj1, a1, biperm1_codomain, biperm1_domain,
         isconj2, a2, biperm2_codomain, biperm2_domain
     )
-    if swap
-        contractpermconjadd_layout!(
-            a_dest, invperm_domain, invperm_codomain,
-            isconj2, a2, biperm2_domain, contracted2,
-            isconj1, a1, contracted1, biperm1_codomain,
-            α, β; alg = permute_alg
-        )
-    else
-        contractpermconjadd_layout!(
-            a_dest, invperm_codomain, invperm_domain,
-            isconj1, a1, biperm1_codomain, contracted1,
-            isconj2, a2, contracted2, biperm2_domain,
-            α, β; alg = permute_alg
-        )
+    # The matricized copies and the product are temporaries, released once the product is written
+    # into `a_dest`.
+    TA.checkpoint(allocator) do
+        if swap
+            contractpermconjadd_layout!(
+                a_dest, invperm_domain, invperm_codomain,
+                isconj2, a2, biperm2_domain, contracted2,
+                isconj1, a1, contracted1, biperm1_codomain,
+                α, β; alg = permute_alg, allocator = TA.temporary_allocator(allocator)
+            )
+        else
+            contractpermconjadd_layout!(
+                a_dest, invperm_codomain, invperm_domain,
+                isconj1, a1, biperm1_codomain, contracted1,
+                isconj2, a2, contracted2, biperm2_domain,
+                α, β; alg = permute_alg, allocator = TA.temporary_allocator(allocator)
+            )
+        end
+        return nothing
     end
     return a_dest
 end
@@ -798,14 +813,14 @@ for Backend in (:DefaultBackend, :StridedBLAS, :BaseCopy, :BaseView)
             a_dest::GradedArray, biperm_dest_codomain, biperm_dest_domain,
             isconj1::Bool, a1::GradedArray, biperm1_codomain, biperm1_domain,
             isconj2::Bool, a2::GradedArray, biperm2_codomain, biperm2_domain,
-            α::Number, β::Number
+            α::Number, β::Number; allocator = TA.DefaultAllocator()
         )
         TensorAlgebra.contractpermopadd!(
             TensorAlgebra.MatricizeContract(; backend, permute_alg),
             to_tensormap(a_dest), biperm_dest_codomain, biperm_dest_domain,
             TA.conjop(isconj1), to_tensormap(a1), biperm1_codomain, biperm1_domain,
             TA.conjop(isconj2), to_tensormap(a2), biperm2_codomain, biperm2_domain,
-            α, β
+            α, β; allocator
         )
         return a_dest
     end
@@ -871,7 +886,7 @@ function contractpermconjadd_layout!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1, perm1_codomain, perm1_domain,
         isconj2::Bool, a2, perm2_codomain, perm2_domain,
-        α, β; kwargs...
+        α, β; allocator = TA.DefaultAllocator(), kwargs...
     )
     # The twist goes on the factor TensorKit's `blas_contract!` would pick: the one that has to be
     # copied anyway if only one does, otherwise the smaller, so it never forces an extra copy.
@@ -889,14 +904,22 @@ function contractpermconjadd_layout!(
         twist2 = !twist1
     end
     a1_mat = if twist1
-        twisted_matricizeconj(isconj1, a1, perm1_codomain, perm1_domain, :domain; kwargs...)
+        twisted_matricizeconj(
+            isconj1, a1, perm1_codomain, perm1_domain, :domain; allocator, kwargs...
+        )
     else
-        TensorAlgebra.matricizeconj(isconj1, a1, perm1_codomain, perm1_domain; kwargs...)
+        TensorAlgebra.matricizeconj(
+            isconj1, a1, perm1_codomain, perm1_domain; allocator, kwargs...
+        )
     end
     a2_mat = if twist2
-        twisted_matricizeconj(isconj2, a2, perm2_codomain, perm2_domain, :codomain; kwargs...)
+        twisted_matricizeconj(
+            isconj2, a2, perm2_codomain, perm2_domain, :codomain; allocator, kwargs...
+        )
     else
-        TensorAlgebra.matricizeconj(isconj2, a2, perm2_codomain, perm2_domain; kwargs...)
+        TensorAlgebra.matricizeconj(
+            isconj2, a2, perm2_codomain, perm2_domain; allocator, kwargs...
+        )
     end
     if TensorAlgebra.isoutputview(
             TensorAlgebra.matricizeconj, false, a_dest, perm_dest_codomain, perm_dest_domain
@@ -906,9 +929,14 @@ function contractpermconjadd_layout!(
         )
         LinearAlgebra.mul!(a_dest_mat, a1_mat, a2_mat, α, β)
     else
-        a_dest_mat = a1_mat * a2_mat
+        check_input(*, a1_mat, a2_mat)
+        a_dest_mat = allocate_output(
+            *, a1_mat, a2_mat; allocator = TA.output_allocator(allocator)
+        )
+        LinearAlgebra.mul!(a_dest_mat, a1_mat, a2_mat)
         TensorAlgebra.unmatricizeadd!(
-            a_dest, a_dest_mat, perm_dest_codomain, perm_dest_domain, α, β; kwargs...
+            a_dest, a_dest_mat, perm_dest_codomain, perm_dest_domain, α, β; allocator,
+            kwargs...
         )
     end
     return a_dest
@@ -930,7 +958,7 @@ end
 # holds a reordering of that operand's stored codomain/domain group.
 function allocate_graded(
         ::Type{T}, a1::GradedArray, a2::GradedArray,
-        axes_codomain::Tuple, axes_domain::Tuple
+        axes_codomain::Tuple, axes_domain::Tuple; allocator = TA.DefaultAllocator()
     ) where {T}
     S = sectortype(a1)
     coupled_codomain = if ismultisetequal(axes_codomain, GA.axes_codomain(a1))
@@ -943,7 +971,7 @@ function allocate_graded(
     else
         fuseaxes(S, axes_domain)
     end
-    m = similar(matricize(a1), T, coupled_codomain, coupled_domain)
+    m = similar_fused(allocator, matricize(a1), T, coupled_codomain, coupled_domain)
     return GradedArray(m, axes_codomain, axes_domain)
 end
 
@@ -954,7 +982,7 @@ function TensorAlgebra.allocate_output(
         perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1::GradedArray, perm1_codomain, perm1_domain,
         isconj2::Bool, a2::GradedArray, perm2_codomain, perm2_domain,
-        α
+        α; allocator = TA.DefaultAllocator()
     )
     axes_codomain, axes_domain = TensorAlgebra.output_axes(
         TensorAlgebra.contractpermconjalign,
@@ -965,32 +993,33 @@ function TensorAlgebra.allocate_output(
     T = Base.promote_op(
         *, typeof(α), Base.promote_op(LinearAlgebra.matprod, eltype(a1), eltype(a2))
     )
-    return allocate_graded(T, a1, a2, axes_codomain, axes_domain)
+    return allocate_graded(T, a1, a2, axes_codomain, axes_domain; allocator)
 end
 function TensorAlgebra.allocate_output(
         ::typeof(TensorAlgebra.contractpermopscalealign),
         perm_dest_codomain, perm_dest_domain,
         op1, a1::GradedArray, perm1_codomain, perm1_domain,
         op2, a2::GradedArray, perm2_codomain, perm2_domain,
-        α
+        α; kwargs...
     )
     return TensorAlgebra.allocate_output(
         TensorAlgebra.contractpermconjscalealign,
         perm_dest_codomain, perm_dest_domain,
         TA.isopconj(op1), a1, perm1_codomain, perm1_domain,
         TA.isopconj(op2), a2, perm2_codomain, perm2_domain,
-        α
+        α; kwargs...
     )
 end
 
 function TensorAlgebra.allocate_output(
         ::typeof(TensorAlgebra.bipermutedimsconjscale), isconj::Bool, src::GradedArray,
-        perm_codomain::Tuple{Vararg{Int}}, perm_domain::Tuple{Vararg{Int}}, α
+        perm_codomain::Tuple{Vararg{Int}}, perm_domain::Tuple{Vararg{Int}}, α;
+        allocator = TA.DefaultAllocator()
     )
     T = Base.promote_op(*, typeof(α), eltype(src))
     axes_codomain = map(i -> TA.conjop(isconj)(axes(src, i)), perm_codomain)
     axes_domain = map(i -> conj(TA.conjop(isconj)(axes(src, i))), perm_domain)
-    return allocate_graded(T, src, src, axes_codomain, axes_domain)
+    return allocate_graded(T, src, src, axes_codomain, axes_domain; allocator)
 end
 
 # A fused matrix is already its own `{1,1}` matricization.
@@ -1020,7 +1049,8 @@ function TensorAlgebra.matricizeopview(
     return TensorAlgebra.matricizeconjview(TA.isopconj(op), m, perm_codomain, perm_domain)
 end
 function TensorAlgebra.matricizeconjcopy(
-        isconj::Bool, m::AbstractFusedGradedMatrix, perm_codomain, perm_domain; kwargs...
+        isconj::Bool, m::AbstractFusedGradedMatrix, perm_codomain, perm_domain;
+        allocator = TA.DefaultAllocator(), kwargs...
     )
     length(perm_codomain) == 1 || throw(
         ArgumentError(
@@ -1029,8 +1059,10 @@ function TensorAlgebra.matricizeconjcopy(
     )
     # A buffer copy, rather than a block-wise permute through `permutedimsconj`.
     !isconj && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain) &&
-        return copy(m)
-    return TensorAlgebra.permutedimsconj(isconj, m, perm_codomain, perm_domain; kwargs...)
+        return copyto!(similar_fused(TA.output_allocator(allocator), m, eltype(m)), m)
+    return TensorAlgebra.permutedimsconj(
+        isconj, m, perm_codomain, perm_domain; allocator, kwargs...
+    )
 end
 function TensorAlgebra.matricizeopcopy(
         op, m::AbstractFusedGradedMatrix, perm_codomain, perm_domain; kwargs...
