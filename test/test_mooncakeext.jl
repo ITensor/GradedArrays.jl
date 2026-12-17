@@ -17,10 +17,6 @@ using Test: @test, @test_throws, @testset
 # Each `test_rule` call compiles for its exact argument types, which dominates the test time, so
 # each code path is checked for one sector and element type: `U1` for an abelian sector, `SU2` for
 # the quantum dimensions in the inner product, and `fZ2` for the fermionic signs.
-const mode = Mooncake.ReverseMode
-const g_u1 = gradedrange([U1(0) => 1, U1(1) => 2, U1(-1) => 1])
-const g_su2 = gradedrange([SU2(0) => 2, SU2(1 // 2) => 1])
-const g_fz2 = gradedrange([fZ2(false) => 2, fZ2(true) => 1])
 
 # A random array with the axes of `a` and the same codomain/domain split.
 function randn_like(rng, elt::Type, a::GradedArray)
@@ -30,7 +26,7 @@ end
 randn_like(rng, a::GradedArray) = randn_like(rng, eltype(a), a)
 
 @testset "MooncakeExt tangent types" begin
-    g = g_u1
+    g = gradedrange([U1(0) => 1, U1(1) => 2, U1(-1) => 1])
     a = randn(Float64, (g, g), (g,))
     m = TensorAlgebra.matricize(a)
     for x in (g, dual(g), axes(m, 1), U1(1), fZ2(true), m.datalayout)
@@ -49,7 +45,7 @@ randn_like(rng, a::GradedArray) = randn_like(rng, eltype(a), a)
 end
 
 @testset "MooncakeExt tangent interface ($(sectortype(g)), eltype=$elt)" for (g, elt) in (
-        (g_su2, ComplexF64),
+        (gradedrange([SU2(0) => 2, SU2(1 // 2) => 1]), ComplexF64),
     )
     rng = StableRNG(1234)
     a = randn(rng, elt, (g, g), (g,))
@@ -67,14 +63,15 @@ end
         op,
         perm,
     ) in (
-        (g_u1, conj, ((3, 1), (2,))),
-        (g_su2, conj, ((3, 1), (2,))),
-        (g_fz2, conj, ((3, 1), (2,))),
-        (g_fz2, identity, ((3, 1), (2,))),
-        (g_fz2, identity, ((3,), (1, 2))),
-        (g_fz2, identity, ((), (3, 2, 1))),
+        (gradedrange([U1(0) => 1, U1(1) => 2, U1(-1) => 1]), conj, ((3, 1), (2,))),
+        (gradedrange([SU2(0) => 2, SU2(1 // 2) => 1]), conj, ((3, 1), (2,))),
+        (gradedrange([fZ2(false) => 2, fZ2(true) => 1]), conj, ((3, 1), (2,))),
+        (gradedrange([fZ2(false) => 2, fZ2(true) => 1]), identity, ((3, 1), (2,))),
+        (gradedrange([fZ2(false) => 2, fZ2(true) => 1]), identity, ((3,), (1, 2))),
+        (gradedrange([fZ2(false) => 2, fZ2(true) => 1]), identity, ((), (3, 2, 1))),
     )
     rng = StableRNG(1234)
+    mode = Mooncake.ReverseMode
     elt = ComplexF64
     α = elt(0.7)
     β = elt(1.3)
@@ -86,9 +83,10 @@ end
 end
 
 @testset "MooncakeExt permutation ($(sectortype(g)), eltype=$elt)" for (g, elt) in (
-        (g_fz2, ComplexF64),
+        (gradedrange([fZ2(false) => 2, fZ2(true) => 1]), ComplexF64),
     )
     rng = StableRNG(1234)
+    mode = Mooncake.ReverseMode
     α = elt(0.7)
     β = elt(1.3)
     src = randn(rng, elt, (g, dual(g)), (g,))
@@ -119,15 +117,16 @@ end
 @testset "MooncakeExt contraction ($(sectortype(g)), op1=$op1, op2=$op2, split=$split)" for (
         g, op1, op2, (ncodomain1, split),
     ) in (
-        (g_u1, conj, identity, (1, ((2,), (1,)))),
-        (g_su2, conj, identity, (1, ((2,), (1,)))),
-        (g_fz2, identity, identity, (1, ((2,), (1,)))),
-        (g_fz2, conj, identity, (1, ((2,), (1,)))),
-        (g_fz2, identity, conj, (1, ((2,), (1,)))),
-        (g_fz2, conj, conj, (1, ((2,), (1,)))),
-        (g_fz2, identity, identity, (2, ((), (1, 2)))),
+        (gradedrange([U1(0) => 1, U1(1) => 2, U1(-1) => 1]), conj, identity, (1, ((2,), (1,)))),
+        (gradedrange([SU2(0) => 2, SU2(1 // 2) => 1]), conj, identity, (1, ((2,), (1,)))),
+        (gradedrange([fZ2(false) => 2, fZ2(true) => 1]), identity, identity, (1, ((2,), (1,)))),
+        (gradedrange([fZ2(false) => 2, fZ2(true) => 1]), conj, identity, (1, ((2,), (1,)))),
+        (gradedrange([fZ2(false) => 2, fZ2(true) => 1]), identity, conj, (1, ((2,), (1,)))),
+        (gradedrange([fZ2(false) => 2, fZ2(true) => 1]), conj, conj, (1, ((2,), (1,)))),
+        (gradedrange([fZ2(false) => 2, fZ2(true) => 1]), identity, identity, (2, ((), (1, 2)))),
     )
     rng = StableRNG(1234)
+    mode = Mooncake.ReverseMode
     elt = ComplexF64
     α = elt(0.7)
     β = elt(1.3)
@@ -145,7 +144,7 @@ end
         mode, is_primitive = true
     )
     # The `Bool` form forwards to the rule of the `op` form, so checking one case is enough.
-    if g === g_fz2 && op1 === conj && op2 === identity
+    if sectortype(g) === fZ2 && op1 === conj && op2 === identity
         Mooncake.TestUtils.test_rule(
             rng, contractpermconjadd!, MatricizeContract(), a_dest, split...,
             true, a1, (1,), (3, 2), false, a2, (1, 2), (3,), α, β;
@@ -154,8 +153,11 @@ end
     end
 end
 
-@testset "MooncakeExt contraction, real and complex ($(sectortype(g)))" for g in (g_fz2,)
+@testset "MooncakeExt contraction, real and complex ($(sectortype(g)))" for g in (
+        gradedrange([fZ2(false) => 2, fZ2(true) => 1]),
+    )
     rng = StableRNG(1234)
+    mode = Mooncake.ReverseMode
     a1 = randn(rng, Float64, (g,), (g, g))
     a2 = randn(rng, ComplexF64, (g, g), (g,))
     Mooncake.TestUtils.test_rule(
@@ -163,8 +165,11 @@ end
     )
 end
 
-@testset "MooncakeExt contraction with labels ($(sectortype(g)))" for g in (g_su2,)
+@testset "MooncakeExt contraction with labels ($(sectortype(g)))" for g in (
+        gradedrange([SU2(0) => 2, SU2(1 // 2) => 1]),
+    )
     rng = StableRNG(1234)
+    mode = Mooncake.ReverseMode
     a1 = randn(rng, ComplexF64, (g,), (g, g))
     a2 = randn(rng, ComplexF64, (g, g), (g,))
     Mooncake.TestUtils.test_rule(
@@ -175,35 +180,33 @@ end
 
 # The losses only depend on gauge-invariant quantities: the spectrum and the reconstructed input
 # or projectors.
-const labels_a = (:a, :b, :c, :d)
-
 function svd_loss(a, w)
-    u, s, vᴴ = svd_compact(a, labels_a, (:c, :a), (:d, :b))
+    u, s, vᴴ = svd_compact(a, (:a, :b, :c, :d), (:c, :a), (:d, :b))
     us = contractalign((:c, :a, :r′), u, (:c, :a, :r), s, (:r, :r′))
-    usvᴴ = contractalign(labels_a, us, (:c, :a, :r′), vᴴ, (:r′, :d, :b))
+    usvᴴ = contractalign((:a, :b, :c, :d), us, (:c, :a, :r′), vᴴ, (:r′, :d, :b))
     return norm(s)^3 + real(dot(w, usvᴴ))
 end
 function svd_trunc_loss(a, w)
-    u, s, vᴴ, ϵ = svd_trunc(a, labels_a, (:c, :a), (:d, :b); trunc = truncrank(5))
+    u, s, vᴴ, ϵ = svd_trunc(a, (:a, :b, :c, :d), (:c, :a), (:d, :b); trunc = truncrank(5))
     us = contractalign((:c, :a, :r′), u, (:c, :a, :r), s, (:r, :r′))
-    usvᴴ = contractalign(labels_a, us, (:c, :a, :r′), vᴴ, (:r′, :d, :b))
+    usvᴴ = contractalign((:a, :b, :c, :d), us, (:c, :a, :r′), vᴴ, (:r′, :d, :b))
     return norm(s)^3 + real(dot(w, usvᴴ))
 end
 # Permuting the singular values as a `GradedArray` gives a dense result, whose cotangent is
 # projected back onto the diagonal of `s`.
 function svd_permute_loss(a, w)
-    s = svd_compact(a, labels_a, (:c, :a), (:d, :b))[2]
+    s = svd_compact(a, (:a, :b, :c, :d), (:c, :a), (:d, :b))[2]
     sᵀ = bipermutedims(GradedArray(s), (2,), (1,))
     return real(dot(w, sᵀ)) + norm(sᵀ)^3
 end
 function qr_loss(a, w, w_projector)
-    q, r = qr_compact(a, labels_a, (:c, :a), (:d, :b))
-    qr = contractalign(labels_a, q, (:c, :a, :r), r, (:r, :d, :b))
+    q, r = qr_compact(a, (:a, :b, :c, :d), (:c, :a), (:d, :b))
+    qr = contractalign((:a, :b, :c, :d), q, (:c, :a, :r), r, (:r, :d, :b))
     projector = contractalign((:c, :a, :c′, :a′), q, (:c, :a, :r), conj(q), (:c′, :a′, :r))
     return real(dot(w, qr)) + real(dot(w_projector, projector))
 end
 function polar_loss(a, w)
-    u, p = left_polar(a, labels_a, (:c, :a), (:d, :b))
+    u, p = left_polar(a, (:a, :b, :c, :d), (:c, :a), (:d, :b))
     return real(dot(w, u)) + norm(p)^2
 end
 function eigh_loss(b, w)
@@ -218,9 +221,10 @@ end
 # so they run for `SU2`. `maximum` and `minimum` need a real element type, and the smallest entry
 # of the singular values is a structural zero.
 @testset "MooncakeExt reductions ($(sectortype(g)), eltype=$elt)" for (g, elt) in (
-        (g_su2, ComplexF64),
+        (gradedrange([SU2(0) => 2, SU2(1 // 2) => 1]), ComplexF64),
     )
     rng = StableRNG(1234)
+    mode = Mooncake.ReverseMode
     m1 = TensorAlgebra.matricize(randn(rng, elt, (g, g), (g, g)))
     m2 = TensorAlgebra.matricize(randn(rng, elt, (g, g), (g, g)))
     m_real = TensorAlgebra.matricize(randn(rng, real(elt), (g, g), (g, g)))
@@ -241,11 +245,15 @@ end
 
 # Other functions have no rule for non-abelian sectors, and abelian sectors derive them through
 # the storage.
-@testset "MooncakeExt sum(f, a) ($(sectortype(g)))" for g in (g_u1, g_su2)
+@testset "MooncakeExt sum(f, a) ($(sectortype(g)))" for g in (
+        gradedrange([U1(0) => 1, U1(1) => 2, U1(-1) => 1]),
+        gradedrange([SU2(0) => 2, SU2(1 // 2) => 1]),
+    )
     rng = StableRNG(1234)
+    mode = Mooncake.ReverseMode
     m = TensorAlgebra.matricize(randn(rng, Float64, (g, g), (g, g)))
     f = a -> sum(x -> 2x, a)
-    if g === g_su2
+    if sectortype(g) === SU2
         @test_throws ArgumentError Mooncake.prepare_gradient_cache(f, m)
     else
         Mooncake.TestUtils.test_rule(rng, f, m; mode, is_primitive = false)
@@ -256,9 +264,10 @@ end
 # sector and element type. The pullbacks act block by block without fermionic signs, so `SU2`,
 # whose quantum dimensions enter the inner product, covers them.
 @testset "MooncakeExt factorizations ($(sectortype(g)), eltype=$elt)" for (g, elt) in (
-        (g_su2, ComplexF64),
+        (gradedrange([SU2(0) => 2, SU2(1 // 2) => 1]), ComplexF64),
     )
     rng = StableRNG(1234)
+    mode = Mooncake.ReverseMode
     a = randn(rng, elt, (g, g), (g, g))
     w = randn_like(rng, a)
     @testset "svd_compact" begin
@@ -268,14 +277,14 @@ end
         Mooncake.TestUtils.test_rule(rng, svd_trunc_loss, a, w; mode, is_primitive = false)
     end
     @testset "svd_compact, permuted singular values" begin
-        s = svd_compact(a, labels_a, (:c, :a), (:d, :b))[2]
+        s = svd_compact(a, (:a, :b, :c, :d), (:c, :a), (:d, :b))[2]
         sᵀ = bipermutedims(GradedArray(s), (2,), (1,))
         Mooncake.TestUtils.test_rule(
             rng, svd_permute_loss, a, randn_like(rng, sᵀ); mode, is_primitive = false
         )
     end
     @testset "qr_compact" begin
-        q = first(qr_compact(a, labels_a, (:c, :a), (:d, :b)))
+        q = first(qr_compact(a, (:a, :b, :c, :d), (:c, :a), (:d, :b)))
         projector =
             contractalign((:c, :a, :c′, :a′), q, (:c, :a, :r), conj(q), (:c′, :a′, :r))
         Mooncake.TestUtils.test_rule(
@@ -283,7 +292,7 @@ end
         )
     end
     @testset "left_polar" begin
-        u = first(left_polar(a, labels_a, (:c, :a), (:d, :b)))
+        u = first(left_polar(a, (:a, :b, :c, :d), (:c, :a), (:d, :b)))
         Mooncake.TestUtils.test_rule(
             rng, polar_loss, a, randn_like(rng, u); mode, is_primitive = false
         )
