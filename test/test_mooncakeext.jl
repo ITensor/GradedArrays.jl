@@ -1,5 +1,5 @@
 using AllocCheck: AllocCheck
-using GradedArrays: GradedArray, SU2, U1, dual, fZ2, gradedrange, isdual, sectortype
+using GradedArrays: GradedArray, SU2, U1, dual, fZ2, gradedrange, isdual
 using JET: JET
 using LinearAlgebra: diag, dot, norm, tr
 using MatrixAlgebraKit: truncrank
@@ -17,6 +17,9 @@ using Test: @test, @test_throws, @testset
 # Each `test_rule` call compiles for its exact argument types, which dominates the test time, so
 # each code path is checked for one sector and element type: `U1` for an abelian sector, `SU2` for
 # the quantum dimensions in the inner product, and `fZ2` for the fermionic signs.
+test_gradedrange(::Type{U1}) = gradedrange([U1(0) => 1, U1(1) => 2, U1(-1) => 1])
+test_gradedrange(::Type{SU2}) = gradedrange([SU2(0) => 2, SU2(1 // 2) => 1])
+test_gradedrange(::Type{fZ2}) = gradedrange([fZ2(false) => 2, fZ2(true) => 1])
 
 # A random array with the axes of `a` and the same codomain/domain split.
 function randn_like(rng, elt::Type, a::GradedArray)
@@ -26,7 +29,7 @@ end
 randn_like(rng, a::GradedArray) = randn_like(rng, eltype(a), a)
 
 @testset "MooncakeExt tangent types" begin
-    g = gradedrange([U1(0) => 1, U1(1) => 2, U1(-1) => 1])
+    g = test_gradedrange(U1)
     a = randn(Float64, (g, g), (g,))
     m = TensorAlgebra.matricize(a)
     for x in (g, dual(g), axes(m, 1), U1(1), fZ2(true), m.datalayout)
@@ -44,14 +47,11 @@ randn_like(rng, a::GradedArray) = randn_like(rng, eltype(a), a)
     end
 end
 
-@testset "MooncakeExt tangent interface ($(typeof(first(first(sectors)))), eltype=$elt)" for (
-        sectors,
-        elt,
-    ) in (
-        ([SU2(0) => 2, SU2(1 // 2) => 1], ComplexF64),
+@testset "MooncakeExt tangent interface ($sector, eltype=$elt)" for (sector, elt) in (
+        (SU2, ComplexF64),
     )
     rng = StableRNG(1234)
-    g = gradedrange(sectors)
+    g = test_gradedrange(sector)
     a = randn(rng, elt, (g, g), (g,))
     m = TensorAlgebra.matricize(a)
     s = svd_compact(a, (1, 2), (3,))[2]
@@ -62,20 +62,20 @@ end
 
 # A fermionic permutation picks up signs, so the fermionic sector runs every permutation, which
 # move legs between the codomain and the domain in different ways.
-@testset "MooncakeExt permutation ($(typeof(first(first(sectors)))), op=$op, perm=$perm)" for (
-        sectors,
+@testset "MooncakeExt permutation ($sector, op=$op, perm=$perm)" for (
+        sector,
         op,
         perm,
     ) in (
-        ([U1(0) => 1, U1(1) => 2, U1(-1) => 1], conj, ((3, 1), (2,))),
-        ([SU2(0) => 2, SU2(1 // 2) => 1], conj, ((3, 1), (2,))),
-        ([fZ2(false) => 2, fZ2(true) => 1], conj, ((3, 1), (2,))),
-        ([fZ2(false) => 2, fZ2(true) => 1], identity, ((3, 1), (2,))),
-        ([fZ2(false) => 2, fZ2(true) => 1], identity, ((3,), (1, 2))),
-        ([fZ2(false) => 2, fZ2(true) => 1], identity, ((), (3, 2, 1))),
+        (U1, conj, ((3, 1), (2,))),
+        (SU2, conj, ((3, 1), (2,))),
+        (fZ2, conj, ((3, 1), (2,))),
+        (fZ2, identity, ((3, 1), (2,))),
+        (fZ2, identity, ((3,), (1, 2))),
+        (fZ2, identity, ((), (3, 2, 1))),
     )
     rng = StableRNG(1234)
-    g = gradedrange(sectors)
+    g = test_gradedrange(sector)
     mode = Mooncake.ReverseMode
     elt = ComplexF64
     α = elt(0.7)
@@ -87,14 +87,11 @@ end
     )
 end
 
-@testset "MooncakeExt permutation ($(typeof(first(first(sectors)))), eltype=$elt)" for (
-        sectors,
-        elt,
-    ) in (
-        ([fZ2(false) => 2, fZ2(true) => 1], ComplexF64),
+@testset "MooncakeExt permutation ($sector, eltype=$elt)" for (sector, elt) in (
+        (fZ2, ComplexF64),
     )
     rng = StableRNG(1234)
-    g = gradedrange(sectors)
+    g = test_gradedrange(sector)
     mode = Mooncake.ReverseMode
     α = elt(0.7)
     β = elt(1.3)
@@ -123,19 +120,19 @@ end
 # The contracted legs `j` and `k` of `a1` point in opposite directions, and so do those of `a2`,
 # so each case twists some contracted legs and not others, and a conjugated `a1` also twists its
 # open leg.
-@testset "MooncakeExt contraction ($(typeof(first(first(sectors)))), op1=$op1, op2=$op2, split=$split)" for (
-        sectors, op1, op2, (ncodomain1, split),
+@testset "MooncakeExt contraction ($sector, op1=$op1, op2=$op2, split=$split)" for (
+        sector, op1, op2, (ncodomain1, split),
     ) in (
-        ([U1(0) => 1, U1(1) => 2, U1(-1) => 1], conj, identity, (1, ((2,), (1,)))),
-        ([SU2(0) => 2, SU2(1 // 2) => 1], conj, identity, (1, ((2,), (1,)))),
-        ([fZ2(false) => 2, fZ2(true) => 1], identity, identity, (1, ((2,), (1,)))),
-        ([fZ2(false) => 2, fZ2(true) => 1], conj, identity, (1, ((2,), (1,)))),
-        ([fZ2(false) => 2, fZ2(true) => 1], identity, conj, (1, ((2,), (1,)))),
-        ([fZ2(false) => 2, fZ2(true) => 1], conj, conj, (1, ((2,), (1,)))),
-        ([fZ2(false) => 2, fZ2(true) => 1], identity, identity, (2, ((), (1, 2)))),
+        (U1, conj, identity, (1, ((2,), (1,)))),
+        (SU2, conj, identity, (1, ((2,), (1,)))),
+        (fZ2, identity, identity, (1, ((2,), (1,)))),
+        (fZ2, conj, identity, (1, ((2,), (1,)))),
+        (fZ2, identity, conj, (1, ((2,), (1,)))),
+        (fZ2, conj, conj, (1, ((2,), (1,)))),
+        (fZ2, identity, identity, (2, ((), (1, 2)))),
     )
     rng = StableRNG(1234)
-    g = gradedrange(sectors)
+    g = test_gradedrange(sector)
     mode = Mooncake.ReverseMode
     elt = ComplexF64
     α = elt(0.7)
@@ -154,7 +151,7 @@ end
         mode, is_primitive = true
     )
     # The `Bool` form forwards to the rule of the `op` form, so checking one case is enough.
-    if sectortype(g) === fZ2 && op1 === conj && op2 === identity
+    if sector === fZ2 && op1 === conj && op2 === identity
         Mooncake.TestUtils.test_rule(
             rng, contractpermconjadd!, MatricizeContract(), a_dest, split...,
             true, a1, (1,), (3, 2), false, a2, (1, 2), (3,), α, β;
@@ -163,12 +160,9 @@ end
     end
 end
 
-@testset "MooncakeExt contraction, real and complex ($(typeof(first(first(sectors)))))" for sectors in
-    (
-        [fZ2(false) => 2, fZ2(true) => 1],
-    )
+@testset "MooncakeExt contraction, real and complex ($sector)" for sector in (fZ2,)
     rng = StableRNG(1234)
-    g = gradedrange(sectors)
+    g = test_gradedrange(sector)
     mode = Mooncake.ReverseMode
     a1 = randn(rng, Float64, (g,), (g, g))
     a2 = randn(rng, ComplexF64, (g, g), (g,))
@@ -177,12 +171,9 @@ end
     )
 end
 
-@testset "MooncakeExt contraction with labels ($(typeof(first(first(sectors)))))" for sectors in
-    (
-        [SU2(0) => 2, SU2(1 // 2) => 1],
-    )
+@testset "MooncakeExt contraction with labels ($sector)" for sector in (SU2,)
     rng = StableRNG(1234)
-    g = gradedrange(sectors)
+    g = test_gradedrange(sector)
     mode = Mooncake.ReverseMode
     a1 = randn(rng, ComplexF64, (g,), (g, g))
     a2 = randn(rng, ComplexF64, (g, g), (g,))
@@ -234,14 +225,11 @@ end
 # The reductions weigh the blocks by quantum dimensions, which their rules must not count twice,
 # so they run for `SU2`. `maximum` and `minimum` need a real element type, and the smallest entry
 # of the singular values is a structural zero.
-@testset "MooncakeExt reductions ($(typeof(first(first(sectors)))), eltype=$elt)" for (
-        sectors,
-        elt,
-    ) in (
-        ([SU2(0) => 2, SU2(1 // 2) => 1], ComplexF64),
+@testset "MooncakeExt reductions ($sector, eltype=$elt)" for (sector, elt) in (
+        (SU2, ComplexF64),
     )
     rng = StableRNG(1234)
-    g = gradedrange(sectors)
+    g = test_gradedrange(sector)
     mode = Mooncake.ReverseMode
     m1 = TensorAlgebra.matricize(randn(rng, elt, (g, g), (g, g)))
     m2 = TensorAlgebra.matricize(randn(rng, elt, (g, g), (g, g)))
@@ -261,18 +249,15 @@ end
     Mooncake.TestUtils.test_rule(rng, maximum, v; mode, is_primitive = true)
 end
 
-# Other functions have no rule for non-abelian sectors, and abelian sectors derive them through
+# Other functions have no rule for non-abelian sector, and abelian sector derive them through
 # the storage.
-@testset "MooncakeExt sum(f, a) ($(typeof(first(first(sectors)))))" for sectors in (
-        [U1(0) => 1, U1(1) => 2, U1(-1) => 1],
-        [SU2(0) => 2, SU2(1 // 2) => 1],
-    )
+@testset "MooncakeExt sum(f, a) ($sector)" for sector in (U1, SU2)
     rng = StableRNG(1234)
-    g = gradedrange(sectors)
+    g = test_gradedrange(sector)
     mode = Mooncake.ReverseMode
     m = TensorAlgebra.matricize(randn(rng, Float64, (g, g), (g, g)))
     f = a -> sum(x -> 2x, a)
-    if sectortype(g) === SU2
+    if sector === SU2
         @test_throws ArgumentError Mooncake.prepare_gradient_cache(f, m)
     else
         Mooncake.TestUtils.test_rule(rng, f, m; mode, is_primitive = false)
@@ -282,14 +267,11 @@ end
 # The factorizations run end to end, which compiles through their pullbacks, so they run for one
 # sector and element type. The pullbacks act block by block without fermionic signs, so `SU2`,
 # whose quantum dimensions enter the inner product, covers them.
-@testset "MooncakeExt factorizations ($(typeof(first(first(sectors)))), eltype=$elt)" for (
-        sectors,
-        elt,
-    ) in (
-        ([SU2(0) => 2, SU2(1 // 2) => 1], ComplexF64),
+@testset "MooncakeExt factorizations ($sector, eltype=$elt)" for (sector, elt) in (
+        (SU2, ComplexF64),
     )
     rng = StableRNG(1234)
-    g = gradedrange(sectors)
+    g = test_gradedrange(sector)
     mode = Mooncake.ReverseMode
     a = randn(rng, elt, (g, g), (g, g))
     w = randn_like(rng, a)
