@@ -23,7 +23,7 @@ permissions:
 jobs:
   tests:
     name: "Tests"
-    uses: "ITensor/ITensorActions/.github/workflows/Tests.yml@mf/cpu-target"
+    uses: "ITensor/ITensorActions/.github/workflows/Tests.yml@v3"
     with:
       localregistry: "https://github.com/ITensor/ITensorRegistry.git"
       cpu-target: "generic"
