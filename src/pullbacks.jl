@@ -76,6 +76,9 @@ end
 # pullbacks block by block, on `TensorMap`s that share storage with the fused matrices so the
 # cotangent is written in place.
 
+# The tangents and cotangents of outputs that aren't computed, or not needed, are `nothing`.
+nothing_or_tensormap(x) = isnothing(x) ? x : to_tensormap(x)
+
 for pullback! in (
         :qr_pullback!, :lq_pullback!, :left_polar_pullback!, :right_polar_pullback!,
         :svd_trunc_pullback!, :eig_trunc_pullback!, :eigh_trunc_pullback!,
@@ -83,7 +86,7 @@ for pullback! in (
     @eval function MAK.$pullback!(ΔA::FusedGradedMatrix, A, F, ΔF; kwargs...)
         MAK.$pullback!(
             to_tensormap(ΔA), to_tensormap(A), map(to_tensormap, F),
-            map(Δ -> isnothing(Δ) ? Δ : to_tensormap(Δ), ΔF);
+            map(nothing_or_tensormap, ΔF);
             kwargs...
         )
         return ΔA
@@ -110,7 +113,7 @@ for pullback! in (:svd_pullback!, :eig_pullback!, :eigh_pullback!)
         end
         MAK.$pullback!(
             to_tensormap(ΔA), to_tensormap(A), map(to_tensormap, F),
-            map(Δ -> isnothing(Δ) ? Δ : to_tensormap(Δ), ΔF),
+            map(nothing_or_tensormap, ΔF),
             inds_tensorkit; kwargs...
         )
         return ΔA
@@ -119,8 +122,7 @@ end
 
 # ========================  factorization pushforwards  ========================
 # MatrixAlgebraKit's forward rules call these with `A = nothing` when the factorization overwrote
-# `A`, and the tangents of outputs that aren't computed are `nothing` too.
-nothing_or_tensormap(x) = isnothing(x) ? x : to_tensormap(x)
+# `A`.
 
 for pushforward! in (
         :qr_pushforward!, :lq_pushforward!, :left_polar_pushforward!, :right_polar_pushforward!,
