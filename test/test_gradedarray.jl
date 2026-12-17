@@ -566,6 +566,29 @@ end
         end
     end
 
+    @testset "fused vector reductions ($S, arraytype=$arrayt)" for S in (U1, SU2),
+            arrayt in arraytypes
+
+        # Each stored value stands for one dense entry per state of its irrep.
+        v = fusedgradedvector(S.([0, 1, 2]) .=> [[3.0, -1.0], [2.0], [-4.0, 0.5]])
+        d = Vector(v)
+        dv = adapt(arrayt)(v)
+        @test sum(dv) ≈ sum(d)
+        @test sum(abs2, dv) ≈ sum(abs2, d) ≈ norm(v)^2
+        @test maximum(dv) == maximum(d)
+        @test minimum(abs, dv) == minimum(abs, d)
+        @test extrema(dv) == extrema(d)
+        if S === U1
+            @test prod(dv) ≈ prod(d)
+            @test count(>(0), dv) == count(>(0), d)
+            @test mapreduce(abs, max, dv) == mapreduce(abs, max, d)
+        else
+            @test_throws ErrorException prod(dv)
+            @test_throws ErrorException count(>(0), dv)
+            @test_throws ErrorException mapreduce(abs, max, dv)
+        end
+    end
+
     @testset "fused matrix permute stays fused and rejects unrepresentable permutations" begin
         i = gradedrange([SU2(0) => 1, SU2(1 // 2) => 1])
         j = gradedrange([SU2(0) => 1, SU2(1 // 2) => 1])

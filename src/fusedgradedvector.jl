@@ -49,6 +49,19 @@ end
 
 Base.conj(a::FusedSectorVector) = throw_flips_first_axis(conj, a)
 
+# ---- reductions ----
+
+# The dense block holds `d` copies of the reduced data, for quantum dimension `d`, and no
+# structural zeros. So `sum` weights by `d` and `maximum`/`minimum` reduce the data alone.
+Base.sum(a::FusedSectorVector) = sum(identity, a)
+Base.sum(f, a::FusedSectorVector) = length(structure(a)) * sum(f, data(a))
+Base.maximum(a::FusedSectorVector) = maximum(identity, a)
+Base.maximum(f, a::FusedSectorVector) = maximum(f, data(a))
+Base.minimum(a::FusedSectorVector) = minimum(identity, a)
+Base.minimum(f, a::FusedSectorVector) = minimum(f, data(a))
+Base.extrema(a::FusedSectorVector) = extrema(identity, a)
+Base.extrema(f, a::FusedSectorVector) = (minimum(f, a), maximum(f, a))
+
 # ---- display ----
 
 function Base.print_array(io::IO, sv::FusedSectorVector)
@@ -177,16 +190,36 @@ function Adapt.adapt_structure(to, v::FusedGradedVector)
     return FusedGradedVector(adapt(to, v.buffer), v.axis, v.datalayout)
 end
 
-# Reduce each block on its own device, then combine the results. `init` is passed only to the
-# outer fold, since applying it per block would be wrong for `sum(v; init = 10)`.
-function Base.mapreduce(f, op, v::FusedGradedVector; kwargs...)
-    return mapfoldl(b -> mapreduce(f, op, b), op, sectordata(v); kwargs...)
-end
-
 # The generic `map` would scalar-index into a fresh array.
 function Base.map(f, v::FusedGradedVector)
     return FusedGradedVector(map(f, v.buffer), axis(v), v.datalayout)
 end
+
+# ========================  Reductions  ========================
+
+# A general `op` cannot account for each stored value standing for `d` dense entries, for quantum
+# dimension `d`, so only unique fusion reduces the buffer directly.
+function Base.mapreduce(f, op, v::FusedGradedVector; kwargs...)
+    require_unique_fusion(v)
+    return mapreduce(f, op, v.buffer; kwargs...)
+end
+
+# Each block reduces on its own device and carries its quantum-dimension weight.
+Base.sum(v::FusedGradedVector) = sum(identity, v)
+function Base.sum(f, v::FusedGradedVector)
+    init = zero(f(zero(eltype(v))))
+    return sum(B -> sum(f, view(v, B)), eachblockstoredindex(v); init)
+end
+Base.maximum(v::FusedGradedVector) = maximum(identity, v)
+function Base.maximum(f, v::FusedGradedVector)
+    return maximum(B -> maximum(f, view(v, B)), eachblockstoredindex(v))
+end
+Base.minimum(v::FusedGradedVector) = minimum(identity, v)
+function Base.minimum(f, v::FusedGradedVector)
+    return minimum(B -> minimum(f, view(v, B)), eachblockstoredindex(v))
+end
+Base.extrema(v::FusedGradedVector) = extrema(identity, v)
+Base.extrema(f, v::FusedGradedVector) = (minimum(f, v), maximum(f, v))
 
 # ========================  setsectors  ========================
 
