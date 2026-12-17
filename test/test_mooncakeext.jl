@@ -9,7 +9,7 @@ using TensorAlgebra: TensorAlgebra, MatricizeContract, bipermutedims, bipermuted
     bipermutedimsop, bipermutedimsopadd!, contract, contractalign, contractpermconjadd!,
     contractpermopadd!, contractpermopalign, eigh_full, left_polar, qr_compact, svd_compact,
     svd_trunc
-using Test: @test, @testset
+using Test: @test, @test_throws, @testset
 
 # Mooncake can't differentiate through `JLArray` (its tangent type is not an array), so these
 # tests use `Array` storage only.
@@ -214,17 +214,39 @@ function eigh_loss(b, w)
     return norm(d)^3 + real(dot(w, vdvᴴ))
 end
 
-# `dot`, `norm` and `tr` weigh the blocks by quantum dimensions, which their rules must not count
-# twice, so they run for `SU2`.
+# The reductions weigh the blocks by quantum dimensions, which their rules must not count twice,
+# so they run for `SU2`. `maximum` and `minimum` need a real element type, and the smallest entry
+# of the singular values is a structural zero.
 @testset "MooncakeExt reductions ($(sectortype(g)), eltype=$elt)" for (g, elt) in (
         (g_su2, ComplexF64),
     )
     rng = StableRNG(1234)
     m1 = TensorAlgebra.matricize(randn(rng, elt, (g, g), (g, g)))
     m2 = TensorAlgebra.matricize(randn(rng, elt, (g, g), (g, g)))
+    m_real = TensorAlgebra.matricize(randn(rng, real(elt), (g, g), (g, g)))
+    s = svd_compact(randn(rng, real(elt), (g, g), (g, g)), (1, 2), (3, 4))[2]
     Mooncake.TestUtils.test_rule(rng, dot, m1, m2; mode, is_primitive = true)
+    Mooncake.TestUtils.test_rule(rng, dot, s, m1; mode, is_primitive = true)
     Mooncake.TestUtils.test_rule(rng, norm, m1, 2; mode, is_primitive = true)
     Mooncake.TestUtils.test_rule(rng, tr, m1; mode, is_primitive = true)
+    Mooncake.TestUtils.test_rule(rng, tr, s; mode, is_primitive = true)
+    Mooncake.TestUtils.test_rule(rng, sum, m1; mode, is_primitive = true)
+    Mooncake.TestUtils.test_rule(rng, sum, abs2, m1; mode, is_primitive = true)
+    Mooncake.TestUtils.test_rule(rng, maximum, m_real; mode, is_primitive = true)
+    Mooncake.TestUtils.test_rule(rng, minimum, s; mode, is_primitive = true)
+end
+
+# Other functions have no rule for non-abelian sectors, and abelian sectors derive them through
+# the storage.
+@testset "MooncakeExt sum(f, a) ($(sectortype(g)))" for g in (g_u1, g_su2)
+    rng = StableRNG(1234)
+    m = TensorAlgebra.matricize(randn(rng, Float64, (g, g), (g, g)))
+    f = a -> sum(x -> 2x, a)
+    if g === g_su2
+        @test_throws ArgumentError Mooncake.prepare_gradient_cache(f, m)
+    else
+        Mooncake.TestUtils.test_rule(rng, f, m; mode, is_primitive = false)
+    end
 end
 
 # The factorizations run end to end, which compiles through their pullbacks, so they run for one

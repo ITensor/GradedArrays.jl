@@ -2,8 +2,10 @@ module GradedArraysMooncakeExt
 
 using GradedArrays: AbstractGradedOneTo, AbstractOrientedSector, FusedGradedDiagonal,
     FusedGradedMatrix, FusedGradedOneToData, FusedGradedVector, GradedArray,
-    GradedOneToData, SectorDataLayout, SectorOneTo, buffer, sectordata, setbuffer
+    GradedOneToData, SectorDataLayout, SectorOneTo, buffer, isuniquefusion, sectordata,
+    setbuffer
 using LinearAlgebra: LinearAlgebra
+using MatrixAlgebraKit: MatrixAlgebraKit as MAK
 using Mooncake: Mooncake, @foldable, @is_primitive, CoDual, MinimalCtx, NoFData, NoRData,
     NoTangent, ReverseMode, primal, tangent, zero_fcodual
 using Random: AbstractRNG
@@ -115,10 +117,12 @@ end
 
 # Reductions
 # ----------
-# `dot`, `norm` and `tr` weigh each block by the quantum dimension of its sector. Derived
-# through the storage, their gradients would keep that weight, which the inner product of the
-# tangent counts again, so they get rules. In the gradients below the weights cancel. Forward
-# mode derives the tangents through the storage, which is correct there.
+# `dot`, `norm`, `tr`, `sum`, `maximum` and `minimum` weigh each block by the quantum dimension
+# of its sector. Derived through the storage, their gradients would keep that weight, which the
+# inner product of the tangent counts again, so they get rules. In the gradients below the weights
+# cancel. These rules, like the ones below for field access, are reverse mode only, and forward
+# mode is not supported yet, since Mooncake's forward-mode field access needs its own structural
+# tangents.
 
 # Adds `α * y` to the tangent `dx`, keeping the real part when `dx` is real.
 function add_scaled!(dx, y, α)
@@ -127,22 +131,38 @@ function add_scaled!(dx, y, α)
     return dx
 end
 
-for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal)
+# The storage of `y` in the layout of `x`, keeping only the diagonal when `x` is diagonal.
+storage_like(x, y) = buffer(y)
+storage_like(::FusedGradedMatrix, y::FusedGradedDiagonal) = buffer(FusedGradedMatrix(y))
+storage_like(::FusedGradedDiagonal, y::FusedGradedMatrix) = buffer(LinearAlgebra.diag(y))
+
+for (Ta, Tb) in (
+        (:FusedGradedVector, :FusedGradedVector),
+        (:FusedGradedMatrix, :FusedGradedMatrix),
+        (:FusedGradedMatrix, :FusedGradedDiagonal),
+        (:FusedGradedDiagonal, :FusedGradedMatrix),
+        (:FusedGradedDiagonal, :FusedGradedDiagonal),
+    )
     @eval begin
-        @is_primitive MinimalCtx ReverseMode Tuple{typeof(LinearAlgebra.dot), <:$T, <:$T}
+        @is_primitive MinimalCtx ReverseMode Tuple{typeof(LinearAlgebra.dot), <:$Ta, <:$Tb}
         function Mooncake.rrule!!(
-                ::CoDual{typeof(LinearAlgebra.dot)}, a_da::CoDual{<:$T}, b_db::CoDual{<:$T}
+                ::CoDual{typeof(LinearAlgebra.dot)}, a_da::CoDual{<:$Ta},
+                b_db::CoDual{<:$Tb}
             )
             a, da = Mooncake.arrayify(a_da)
             b, db = Mooncake.arrayify(b_db)
             function dot_pullback(Δs)
-                add_scaled!(da, buffer(b), conj(Δs))
-                add_scaled!(db, buffer(a), Δs)
+                add_scaled!(da, storage_like(a, b), conj(Δs))
+                add_scaled!(db, storage_like(b, a), Δs)
                 return NoRData(), NoRData(), NoRData()
             end
             return zero_fcodual(LinearAlgebra.dot(a, b)), dot_pullback
         end
+    end
+end
 
+for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal)
+    @eval begin
         @is_primitive MinimalCtx ReverseMode Tuple{typeof(LinearAlgebra.norm), <:$T, Real}
         function Mooncake.rrule!!(
                 ::CoDual{typeof(LinearAlgebra.norm)}, x_dx::CoDual{<:$T},
@@ -168,19 +188,105 @@ for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal)
     end
 end
 
-@is_primitive MinimalCtx ReverseMode Tuple{typeof(LinearAlgebra.tr), <:FusedGradedMatrix}
-function Mooncake.rrule!!(
-        ::CoDual{typeof(LinearAlgebra.tr)}, m_dm::CoDual{<:FusedGradedMatrix}
-    )
-    m, dm = Mooncake.arrayify(m_dm)
-    function tr_pullback(Δt)
-        for block in sectordata(dm)
-            view(block, LinearAlgebra.diagind(block)) .+=
-                (eltype(block) <: Real ? real : identity)(Δt)
+for T in (:FusedGradedMatrix, :FusedGradedDiagonal)
+    @eval begin
+        @is_primitive MinimalCtx ReverseMode Tuple{typeof(LinearAlgebra.tr), <:$T}
+        function Mooncake.rrule!!(::CoDual{typeof(LinearAlgebra.tr)}, m_dm::CoDual{<:$T})
+            m, dm = Mooncake.arrayify(m_dm)
+            function tr_pullback(Δt)
+                for block in sectordata(dm)
+                    MAK.diagview(block) .+= (eltype(block) <: Real ? real : identity)(Δt)
+                end
+                return NoRData(), NoRData()
+            end
+            return zero_fcodual(LinearAlgebra.tr(m)), tr_pullback
         end
-        return NoRData(), NoRData()
     end
-    return zero_fcodual(LinearAlgebra.tr(m)), tr_pullback
+end
+
+# `sum`, `maximum` and `minimum` get rules only for the forms whose gradients are known in closed
+# form. For abelian sectors every quantum dimension is one, so derived through the storage they are
+# correct for any `f`. `_is_primitive` is defined directly, rather than through `@is_primitive`,
+# to make them primitives only for non-abelian sectors.
+
+# The stored blocks keyed by sector, in the order of the buffer.
+storedblocks(m::FusedGradedMatrix) = sectordata(m)
+storedblocks(d::FusedGradedDiagonal) = sectordata(MAK.diagview(d))
+
+function rrule_reduction(op, f, a_da::CoDual, nargs::Int)
+    a, da = Mooncake.arrayify(a_da)
+    y = op(f, a)
+    function reduction_pullback(Δ)
+        add_reduction_gradient!(da, op, f, a, y, Δ)
+        return ntuple(Returns(NoRData()), nargs)
+    end
+    return zero_fcodual(y), reduction_pullback
+end
+
+function add_reduction_gradient!(da, ::typeof(sum), ::typeof(identity), a, y, Δ)
+    return add_scaled!(da, 1, Δ)
+end
+function add_reduction_gradient!(da, ::typeof(sum), ::typeof(abs2), a, y, Δ)
+    return add_scaled!(da, buffer(a), 2Δ)
+end
+# The extreme stored entry stands for one entry per state of its sector, so its gradient is
+# divided by the quantum dimension. A result that is a structural zero has no gradient.
+for (op, find) in ((:maximum, :findmax), (:minimum, :findmin))
+    @eval function add_reduction_gradient!(da, ::typeof($op), ::typeof(identity), a, y, Δ)
+        isempty(buffer(a)) && return da
+        x, k = $find(buffer(a))
+        x == y || return da
+        offset = 0
+        for (c, block) in pairs(storedblocks(a))
+            offset += length(block)
+            if k ≤ offset
+                view(buffer(da), k:k) .+= Δ / length(c)
+                break
+            end
+        end
+        return da
+    end
+end
+
+for T in (:FusedGradedMatrix, :FusedGradedDiagonal)
+    for op in (:sum, :maximum, :minimum)
+        @eval begin
+            function Mooncake._is_primitive(
+                    ::Type{MinimalCtx}, ::Type{<:ReverseMode},
+                    sig::Type{<:Tuple{typeof($op), <:$T}}
+                )
+                return !isuniquefusion(fieldtype(sig, 2))
+            end
+            function Mooncake._is_primitive(
+                    ::Type{MinimalCtx}, ::Type{<:ReverseMode},
+                    sig::Type{<:Tuple{typeof($op), Any, <:$T}}
+                )
+                return !isuniquefusion(fieldtype(sig, 3))
+            end
+            function Mooncake.rrule!!(::CoDual{typeof($op)}, a_da::CoDual{<:$T})
+                return rrule_reduction($op, identity, a_da, 2)
+            end
+            function Mooncake.rrule!!(
+                    ::CoDual{typeof($op)}, ::CoDual{typeof(identity)}, a_da::CoDual{<:$T}
+                )
+                return rrule_reduction($op, identity, a_da, 3)
+            end
+            function Mooncake.rrule!!(::CoDual{typeof($op)}, f::CoDual, ::CoDual{<:$T})
+                return throw(
+                    ArgumentError(
+                        "reverse-mode differentiation of `$($op)(f, a)` with non-abelian \
+                        sectors supports only `f = identity`, and `abs2` for `sum`, got \
+                        `f = $(primal(f))`"
+                    )
+                )
+            end
+        end
+    end
+    @eval function Mooncake.rrule!!(
+            ::CoDual{typeof(sum)}, ::CoDual{typeof(abs2)}, a_da::CoDual{<:$T}
+        )
+        return rrule_reduction(sum, abs2, a_da, 3)
+    end
 end
 
 # Field access and construction
@@ -216,10 +322,24 @@ end
 
 for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal, :GradedArray)
     @eval begin
-        @is_primitive MinimalCtx Tuple{typeof(Mooncake.lgetfield), <:$T, Val}
-        @is_primitive MinimalCtx Tuple{typeof(Mooncake.lgetfield), <:$T, Val, Val}
-        @is_primitive MinimalCtx Tuple{typeof(getfield), <:$T, Union{Int, Symbol}}
-        @is_primitive MinimalCtx Tuple{typeof(getfield), <:$T, Union{Int, Symbol}, Any}
+        @is_primitive MinimalCtx ReverseMode Tuple{typeof(Mooncake.lgetfield), <:$T, Val}
+        @is_primitive MinimalCtx ReverseMode Tuple{
+            typeof(Mooncake.lgetfield),
+            <:$T,
+            Val,
+            Val,
+        }
+        @is_primitive MinimalCtx ReverseMode Tuple{
+            typeof(getfield),
+            <:$T,
+            Union{Int, Symbol},
+        }
+        @is_primitive MinimalCtx ReverseMode Tuple{
+            typeof(getfield),
+            <:$T,
+            Union{Int, Symbol},
+            Any,
+        }
         function Mooncake.rrule!!(
                 ::CoDual{typeof(Mooncake.lgetfield)}, x_dx::CoDual{<:$T}, f::CoDual
             )
@@ -240,7 +360,11 @@ for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal, :GradedA
             return rrule_getfield(x_dx, primal(f), 4)
         end
 
-        @is_primitive MinimalCtx Tuple{typeof(Mooncake._new_), Type{<:$T}, Vararg}
+        @is_primitive MinimalCtx ReverseMode Tuple{
+            typeof(Mooncake._new_),
+            Type{<:$T},
+            Vararg,
+        }
         function Mooncake.rrule!!(
                 ::CoDual{typeof(Mooncake._new_)}, ::CoDual{Type{P}}, fields::CoDual...
             ) where {P <: $T}
