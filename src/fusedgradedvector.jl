@@ -244,7 +244,7 @@ end
 # The generic fallback would allocate a `GradedArray` through `similar_map`.
 function TensorAlgebra.allocate_output(
         ::typeof(TA.bipermutedimsconjscale), isconj::Bool, src::FusedGradedVector,
-        perm_codomain, perm_domain, α
+        perm_codomain, perm_domain, α; allocator = TA.DefaultAllocator()
     )
     (!isconj && perm_codomain == (1,) && perm_domain == ()) || throw(
         ArgumentError(

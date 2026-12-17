@@ -144,8 +144,10 @@ function TensorAlgebra.matricizeopcopy(
     )
 end
 
+# A diagonal is small, so it is not taken from an allocator.
 function allocate_output(
-        ::typeof(*), A::FusedGradedDiagonal, B::FusedGradedDiagonal
+        ::typeof(*), A::FusedGradedDiagonal, B::FusedGradedDiagonal;
+        allocator = TA.DefaultAllocator()
     )
     Tout = Base.promote_op(*, eltype(A), eltype(B))
     return similar(A, Tout)
