@@ -32,6 +32,8 @@ struct GradedArray{
     end
 end
 const ConjGradedArray = TA.ConjArray{<:Any, <:Any, <:GradedArray}
+const DiagonalGradedArray{T, S, N, NC, ND, M <: FusedGradedDiagonal{T, S}, I} =
+    GradedArray{T, S, N, NC, ND, M, I}
 
 # Wrap a fused graded matrix as a rank-2 `GradedArray`, sharing storage.
 GradedArray(m::AbstractFusedGradedMatrix) = GradedArray(m, axes_codomain(m), axes_domain(m))
@@ -68,6 +70,11 @@ Base.dataids(fa::GradedArray) = Base.dataids(matricize(fa))
 # Unwrapping `parent` repeatedly reaches the flat storage buffer, which `TensorAlgebra.data` uses.
 Base.parent(fa::GradedArray) = matricize(fa)
 
+buffer(fa::GradedArray) = buffer(matricize(fa))
+function setbuffer(fa::GradedArray, b)
+    b === buffer(fa) && return fa
+    return GradedArray(setbuffer(matricize(fa), b), axes_codomain(fa), axes_domain(fa))
+end
 function Adapt.adapt_structure(to, fa::GradedArray)
     return GradedArray(adapt(to, matricize(fa)), axes_codomain(fa), axes_domain(fa))
 end
@@ -489,6 +496,9 @@ function tensormapspace(::Type{S}, axes_codomain::Tuple, axes_domain::Tuple) whe
 end
 
 to_tensormap(a::GradedArray) = to_tensormap(matricize(a), axes_codomain(a), axes_domain(a))
+function to_tensormap(m::AbstractFusedGradedMatrix)
+    return to_tensormap(m, axes_codomain(m), axes_domain(m))
+end
 function to_tensormap(m::FusedGradedMatrix, axes_codomain::Tuple, axes_domain::Tuple)
     # The inner constructor, since inferring the outer ones' dense-array branch is slow to compile.
     V = tensormapspace(sectortype(m), axes_codomain, axes_domain)
@@ -544,7 +554,7 @@ function TA.twist!(a::GradedArray, dims)
     return a
 end
 
-function _has_trivial_twist(t::TK.TensorMap, dims)
+function _has_trivial_twist(t::TK.AbstractTensorMap, dims)
     return all(k -> all(isone ∘ TKS.twist, TK.sectors(TK.space(t, k))), dims)
 end
 
@@ -562,6 +572,16 @@ function _twist!(t::TK.TensorMap, dims)
             dims
         )
         isone(θ) || TK.scale!(@inbounds(blocks[i]), θ)
+    end
+    return t
+end
+# Both legs of a diagonal block carry its coupled sector, so each leg in `dims` contributes the
+# twist of that sector.
+function _twist!(t::TK.DiagonalTensorMap, dims)
+    _has_trivial_twist(t, dims) && return t
+    for (c, b) in TK.blocks(t)
+        θ = TKS.twist(c)^length(dims)
+        isone(θ) || TK.scale!(b, θ)
     end
     return t
 end
@@ -1192,6 +1212,12 @@ end
 # The generic `projectto!` would scalar-index and error on a forbidden block.
 function TensorAlgebra.projectto!(dest::GradedArray, src::AbstractArray)
     TensorAlgebra.projectto!(to_tensormap(dest), src)
+    return dest
+end
+# A graded source holds only symmetric blocks, so it is projected block by block at the stored
+# split of `dest`, for example onto the diagonal of a diagonal `dest`.
+function TensorAlgebra.projectto!(dest::GradedArray, src::GradedArray)
+    TensorAlgebra.projectto!(matricize(dest), matricize(src, Val(ndims_codomain(dest))))
     return dest
 end
 

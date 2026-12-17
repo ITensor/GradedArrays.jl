@@ -61,6 +61,11 @@ axes_domain(d::FusedGradedDiagonal) = (axis(MAK.diagview(d)),)
 
 Base.dataids(d::FusedGradedDiagonal) = Base.dataids(MAK.diagview(d))
 Base.parent(d::FusedGradedDiagonal) = MAK.diagview(d)
+buffer(d::FusedGradedDiagonal) = buffer(d.diag)
+function setbuffer(d::FusedGradedDiagonal, b)
+    b === buffer(d) && return d
+    return FusedGradedDiagonal(setbuffer(d.diag, b))
+end
 Adapt.adapt_structure(to, d::FusedGradedDiagonal) = FusedGradedDiagonal(adapt(to, d.diag))
 
 function Base.similar(d::FusedGradedDiagonal, ::Type{T}) where {T}
@@ -70,6 +75,12 @@ end
 LinearAlgebra.diag(d::FusedGradedDiagonal) = copy(MAK.diagview(d))
 function LinearAlgebra.diag(d::FusedGradedDiagonal, k::Integer)
     return error("`diag` on a `FusedGradedDiagonal` supports only the main diagonal")
+end
+
+# Keep the diagonal of each block, dropping the entries a `FusedGradedDiagonal` can't hold.
+function TensorAlgebra.projectto!(dest::FusedGradedDiagonal, src::FusedGradedMatrix)
+    copyto!(MAK.diagview(dest), LinearAlgebra.diag(src))
+    return dest
 end
 
 # A diagonal block and its diagonal carry the same quantum-dimension weight, so this holds for any
