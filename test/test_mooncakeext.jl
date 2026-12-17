@@ -1,4 +1,6 @@
+using AllocCheck: AllocCheck
 using GradedArrays: GradedArray, SU2, U1, dual, fZ2, gradedrange, isdual, sectortype
+using JET: JET
 using LinearAlgebra: dot, norm, tr
 using MatrixAlgebraKit: truncrank
 using Mooncake: Mooncake
@@ -44,16 +46,6 @@ randn_like(rng, a::GradedArray) = randn_like(rng, eltype(a), a)
         @test axes(dx) == axes(x)
         @test iszero(norm(dx))
     end
-end
-
-# `test_data` also runs inference and allocation checks through JET and AllocCheck, which can't
-# be test dependencies: JET needs a newer JuliaSyntax than the formatter in the docs environment
-# of this workspace. Mooncake's `test_hook` lets a test suite skip those checks.
-for f in (
-        Mooncake.TestUtils.test_opt, Mooncake.TestUtils.report_opt,
-        Mooncake.TestUtils.check_allocs,
-    )
-    @eval Mooncake.TestUtils.test_hook(_, ::typeof($f), args...; kws...) = nothing
 end
 
 @testset "MooncakeExt tangent interface ($(sectortype(g)), eltype=$elt)" for (g, elt) in (
