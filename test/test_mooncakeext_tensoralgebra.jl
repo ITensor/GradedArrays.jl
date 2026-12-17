@@ -24,7 +24,7 @@ include("mooncakeext_setup.jl")
     )
     rng = StableRNG(1234)
     g = test_gradedrange(sector)
-    mode = Mooncake.ReverseMode
+    mode = nothing
     elt = ComplexF64
     α = elt(0.7)
     β = elt(1.3)
@@ -40,7 +40,7 @@ end
     )
     rng = StableRNG(1234)
     g = test_gradedrange(sector)
-    mode = Mooncake.ReverseMode
+    mode = nothing
     α = elt(0.7)
     β = elt(1.3)
     src = randn(rng, elt, (g, dual(g)), (g,))
@@ -81,7 +81,7 @@ end
     )
     rng = StableRNG(1234)
     g = test_gradedrange(sector)
-    mode = Mooncake.ReverseMode
+    mode = nothing
     elt = ComplexF64
     α = elt(0.7)
     β = elt(1.3)
@@ -111,7 +111,7 @@ end
 @testset "MooncakeExt contraction, real and complex ($sector)" for sector in (fZ2,)
     rng = StableRNG(1234)
     g = test_gradedrange(sector)
-    mode = Mooncake.ReverseMode
+    mode = nothing
     a1 = randn(rng, Float64, (g,), (g, g))
     a2 = randn(rng, ComplexF64, (g, g), (g,))
     Mooncake.TestUtils.test_rule(
@@ -122,7 +122,7 @@ end
 @testset "MooncakeExt contraction with labels ($sector)" for sector in (SU2,)
     rng = StableRNG(1234)
     g = test_gradedrange(sector)
-    mode = Mooncake.ReverseMode
+    mode = nothing
     a1 = randn(rng, ComplexF64, (g,), (g, g))
     a2 = randn(rng, ComplexF64, (g, g), (g,))
     Mooncake.TestUtils.test_rule(

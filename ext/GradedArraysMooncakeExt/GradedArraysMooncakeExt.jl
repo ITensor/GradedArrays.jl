@@ -6,8 +6,8 @@ using GradedArrays: AbstractGradedOneTo, AbstractOrientedSector, FusedGradedDiag
     setbuffer
 using LinearAlgebra: LinearAlgebra
 using MatrixAlgebraKit: MatrixAlgebraKit as MAK
-using Mooncake: Mooncake, @foldable, @is_primitive, CoDual, MinimalCtx, NoFData, NoRData,
-    NoTangent, ReverseMode, primal, tangent, zero_fcodual
+using Mooncake: Mooncake, @foldable, @is_primitive, CoDual, Dual, MinimalCtx, NoFData,
+    NoRData, NoTangent, ReverseMode, primal, tangent, zero_dual, zero_fcodual
 using Random: AbstractRNG
 
 # Axes, sectors and data layouts are discrete.
@@ -51,6 +51,7 @@ for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal, :GradedA
 
         # Matrix factorization rules get the primal and tangent through `arrayify`.
         Mooncake.arrayify(x_dx::CoDual{<:$T}) = (primal(x_dx), tangent(x_dx))
+        Mooncake.arrayify(x_dx::Dual{<:$T}) = (primal(x_dx), tangent(x_dx))
         Mooncake.arrayify(x::$T, dx::$T) = (x, dx)
 
         function Mooncake.zero_tangent_internal(x::$T, c::Mooncake.MaybeCache)
@@ -120,9 +121,8 @@ end
 # `dot`, `norm`, `tr`, `sum`, `maximum` and `minimum` weigh each block by the quantum dimension
 # of its sector. Derived through the storage, their gradients would keep that weight, which the
 # inner product of the tangent counts again, so they get rules. In the gradients below the weights
-# cancel. These rules, like the ones below for field access, are reverse mode only, and forward
-# mode is not supported yet, since Mooncake's forward-mode field access needs its own structural
-# tangents.
+# cancel. These rules are reverse mode only: forward mode derives them through the storage
+# correctly, since no inner product of tangents enters a directional derivative.
 
 # Adds `α * y` to the tangent `dx`, keeping the real part when `dx` is real.
 function add_scaled!(dx, y, α)
@@ -293,9 +293,9 @@ end
 # Field access and construction
 # -----------------------------
 # Mooncake differentiates field access and construction of a struct through its own structural
-# tangent, which these types don't use, so both get rules. A field's tangent is the same field of
-# the tangent, or `NoTangent` for the axes and layouts. The storage tangent is shared rather than
-# copied, so a pullback has nothing to accumulate.
+# tangent, which these types don't use, so both get rules, in both modes. A field's tangent is the
+# same field of the tangent, or `NoTangent` for the axes and layouts. The storage tangent is shared
+# rather than copied, so a pullback has nothing to accumulate.
 
 fieldvalue(x, ::Val{F}) where {F} = getfield(x, F)
 fieldvalue(x, f::Union{Int, Symbol}) = getfield(x, f)
@@ -312,6 +312,13 @@ function rrule_getfield(x_dx::CoDual, f, nargs::Int)
     return CoDual(value, dvalue), getfield_pullback
 end
 
+function frule_getfield(x_dx::Dual, f)
+    x = primal(x_dx)
+    value = fieldvalue(x, f)
+    Mooncake.tangent_type(typeof(value)) === NoTangent && return zero_dual(value)
+    return Dual(value, fieldvalue(tangent(x_dx), f))
+end
+
 function rrule_new(::Type{P}, fields::CoDual...) where {P}
     x = Mooncake._new_(P, map(primal, fields)...)
     T = Mooncake.tangent_type(P)
@@ -321,21 +328,29 @@ function rrule_new(::Type{P}, fields::CoDual...) where {P}
     return CoDual(x, Mooncake._new_(T, dfields...)), new_pullback
 end
 
+function frule_new(::Type{P}, fields::Dual...) where {P}
+    x = Mooncake._new_(P, map(primal, fields)...)
+    T = Mooncake.tangent_type(P)
+    T === NoTangent && return zero_dual(x)
+    dfields = map(f -> tangent(f) isa NoTangent ? primal(f) : tangent(f), fields)
+    return Dual(x, Mooncake._new_(T, dfields...))
+end
+
 for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal, :GradedArray)
     @eval begin
-        @is_primitive MinimalCtx ReverseMode Tuple{typeof(Mooncake.lgetfield), <:$T, Val}
-        @is_primitive MinimalCtx ReverseMode Tuple{
+        @is_primitive MinimalCtx Tuple{typeof(Mooncake.lgetfield), <:$T, Val}
+        @is_primitive MinimalCtx Tuple{
             typeof(Mooncake.lgetfield),
             <:$T,
             Val,
             Val,
         }
-        @is_primitive MinimalCtx ReverseMode Tuple{
+        @is_primitive MinimalCtx Tuple{
             typeof(getfield),
             <:$T,
             Union{Int, Symbol},
         }
-        @is_primitive MinimalCtx ReverseMode Tuple{
+        @is_primitive MinimalCtx Tuple{
             typeof(getfield),
             <:$T,
             Union{Int, Symbol},
@@ -360,8 +375,26 @@ for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal, :GradedA
             )
             return rrule_getfield(x_dx, primal(f), 4)
         end
+        function Mooncake.frule!!(
+                ::Dual{typeof(Mooncake.lgetfield)}, x_dx::Dual{<:$T}, f::Dual
+            )
+            return frule_getfield(x_dx, primal(f))
+        end
+        function Mooncake.frule!!(
+                ::Dual{typeof(Mooncake.lgetfield)}, x_dx::Dual{<:$T}, f::Dual, order::Dual
+            )
+            return frule_getfield(x_dx, primal(f))
+        end
+        function Mooncake.frule!!(::Dual{typeof(getfield)}, x_dx::Dual{<:$T}, f::Dual)
+            return frule_getfield(x_dx, primal(f))
+        end
+        function Mooncake.frule!!(
+                ::Dual{typeof(getfield)}, x_dx::Dual{<:$T}, f::Dual, order::Dual
+            )
+            return frule_getfield(x_dx, primal(f))
+        end
 
-        @is_primitive MinimalCtx ReverseMode Tuple{
+        @is_primitive MinimalCtx Tuple{
             typeof(Mooncake._new_),
             Type{<:$T},
             Vararg,
@@ -370,6 +403,11 @@ for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal, :GradedA
                 ::CoDual{typeof(Mooncake._new_)}, ::CoDual{Type{P}}, fields::CoDual...
             ) where {P <: $T}
             return rrule_new(P, fields...)
+        end
+        function Mooncake.frule!!(
+                ::Dual{typeof(Mooncake._new_)}, ::Dual{Type{P}}, fields::Dual...
+            ) where {P <: $T}
+            return frule_new(P, fields...)
         end
     end
 end

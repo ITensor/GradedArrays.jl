@@ -36,5 +36,14 @@ end
     s = svd_compact(a, (1, 2), (3,))[2]
     @testset "$(nameof(typeof(x)))" for x in (a, m, s, s.diag)
         Mooncake.TestUtils.test_data(rng, x)
+        # `test_data` checks the rules of field access and construction in reverse mode only.
+        @testset "forward $f" for f in (getfield, Mooncake.lgetfield, Mooncake._new_)
+            for args in Mooncake.TestUtils.generate_args(f, x)
+                Mooncake.TestUtils.test_rule(
+                    rng, f, args...;
+                    mode = Mooncake.ForwardMode, interface_only = true, perf_flag = :none
+                )
+            end
+        end
     end
 end

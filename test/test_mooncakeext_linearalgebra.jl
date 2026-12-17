@@ -61,35 +61,38 @@ end
     )
     rng = StableRNG(1234)
     g = test_gradedrange(sector)
-    mode = Mooncake.ReverseMode
     m1 = TensorAlgebra.matricize(randn(rng, elt, (g, g), (g, g)))
     m2 = TensorAlgebra.matricize(randn(rng, elt, (g, g), (g, g)))
     m_real = TensorAlgebra.matricize(randn(rng, real(elt), (g, g), (g, g)))
     s = svd_compact(randn(rng, real(elt), (g, g), (g, g)), (1, 2), (3, 4))[2]
-    Mooncake.TestUtils.test_rule(rng, dot, m1, m2; mode, is_primitive = true)
-    Mooncake.TestUtils.test_rule(rng, dot, s, m1; mode, is_primitive = true)
-    Mooncake.TestUtils.test_rule(rng, norm, m1, 2; mode, is_primitive = true)
-    Mooncake.TestUtils.test_rule(rng, tr, m1; mode, is_primitive = true)
-    Mooncake.TestUtils.test_rule(rng, tr, s; mode, is_primitive = true)
-    Mooncake.TestUtils.test_rule(rng, sum, m1; mode, is_primitive = true)
-    Mooncake.TestUtils.test_rule(rng, sum, abs2, m1; mode, is_primitive = true)
-    Mooncake.TestUtils.test_rule(rng, maximum, m_real; mode, is_primitive = true)
-    Mooncake.TestUtils.test_rule(rng, minimum, s; mode, is_primitive = true)
     v = diag(s)
-    Mooncake.TestUtils.test_rule(rng, sum, abs2, v; mode, is_primitive = true)
-    Mooncake.TestUtils.test_rule(rng, maximum, v; mode, is_primitive = true)
+    @testset "$f" for (f, args...) in (
+            (dot, m1, m2), (dot, s, m1), (norm, m1, 2), (tr, m1), (tr, s), (sum, m1),
+            (sum, abs2, m1), (maximum, m_real), (minimum, s), (sum, abs2, v), (maximum, v),
+        )
+        Mooncake.TestUtils.test_rule(
+            rng, f, args...; mode = Mooncake.ReverseMode, is_primitive = true
+        )
+        # The rules are reverse mode only, forward mode derives the reductions.
+        Mooncake.TestUtils.test_rule(
+            rng, f, args...; mode = Mooncake.ForwardMode, is_primitive = false
+        )
+    end
 end
 
-# Other functions have no rule for non-abelian sector, and abelian sector derive them through
-# the storage.
+# Other functions have no reverse rule for non-abelian sectors, and abelian sectors derive them
+# through the storage. Forward mode derives them for any sector.
 @testset "MooncakeExt sum(f, a) ($sector)" for sector in (U1, SU2)
     rng = StableRNG(1234)
     g = test_gradedrange(sector)
-    mode = Mooncake.ReverseMode
+    mode = nothing
     m = TensorAlgebra.matricize(randn(rng, Float64, (g, g), (g, g)))
     f = a -> sum(x -> 2x, a)
     if sector === SU2
         @test_throws ArgumentError Mooncake.prepare_gradient_cache(f, m)
+        Mooncake.TestUtils.test_rule(
+            rng, f, m; mode = Mooncake.ForwardMode, is_primitive = false
+        )
     else
         Mooncake.TestUtils.test_rule(rng, f, m; mode, is_primitive = false)
     end
@@ -103,7 +106,7 @@ end
     )
     rng = StableRNG(1234)
     g = test_gradedrange(sector)
-    mode = Mooncake.ReverseMode
+    mode = nothing
     a = randn(rng, elt, (g, g), (g, g))
     w = randn_like(rng, a)
     @testset "svd_compact" begin
