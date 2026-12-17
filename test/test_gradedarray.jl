@@ -51,12 +51,13 @@ end
         @test_throws DimensionMismatch dot(a, randn(T, (g,), (g,)))
         @test dot(a, b) ≈ dot(TensorKit.TensorMap(a), TensorKit.TensorMap(b))
         @test dot(a, b) ≈ conj(dot(b, a))
-        for m in 0:3
-            b_repartitioned = bipermutedims(b, Tuple(1:m), Tuple((m + 1):3))
-            @test axes(b_repartitioned) == axes(b)
-            @test b_repartitioned ≈ b
-            @test dot(a, b_repartitioned) ≈ dot(a, b)
-        end
+        # One target split per source split reaches every target split once over the `n` loop, while
+        # keeping down the specializations this testset compiles, which dominate its runtime.
+        m = 3 - n
+        b_repartitioned = bipermutedims(b, Tuple(1:m), Tuple((m + 1):3))
+        @test axes(b_repartitioned) == axes(b)
+        @test b_repartitioned ≈ b
+        @test dot(a, b_repartitioned) ≈ dot(a, b)
     end
 
     @testset "norm preserves the element type ($G, $T, p=$p)" for (G, g, ps) in (
