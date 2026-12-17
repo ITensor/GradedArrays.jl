@@ -82,7 +82,8 @@ for pullback! in (
     )
     @eval function MAK.$pullback!(ΔA::FusedGradedMatrix, A, F, ΔF; kwargs...)
         MAK.$pullback!(
-            to_tensormap(ΔA), to_tensormap(A), map(to_tensormap, F), map(to_tensormap, ΔF);
+            to_tensormap(ΔA), to_tensormap(A), map(to_tensormap, F),
+            map(Δ -> isnothing(Δ) ? Δ : to_tensormap(Δ), ΔF);
             kwargs...
         )
         return ΔA
@@ -108,7 +109,8 @@ for pullback! in (:svd_pullback!, :eig_pullback!, :eigh_pullback!)
             Dict(zip(tensorkit_sectors(axis_domain(first(F))), inds))
         end
         MAK.$pullback!(
-            to_tensormap(ΔA), to_tensormap(A), map(to_tensormap, F), map(to_tensormap, ΔF),
+            to_tensormap(ΔA), to_tensormap(A), map(to_tensormap, F),
+            map(Δ -> isnothing(Δ) ? Δ : to_tensormap(Δ), ΔF),
             inds_tensorkit; kwargs...
         )
         return ΔA
