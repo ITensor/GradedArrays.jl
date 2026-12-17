@@ -31,10 +31,6 @@ KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 SUNRepresentations = "1a50b95c-7aac-476d-a9ce-2bfc675fc617"
 
-[sources.TensorAlgebra]
-rev = "mf/mooncake-ad-rules"
-url = "https://github.com/ITensor/TensorAlgebra.jl"
-
 [extensions]
 GradedArraysGPUArraysExt = ["GPUArrays", "KernelAbstractions"]
 GradedArraysMooncakeExt = "Mooncake"
@@ -57,7 +53,7 @@ Random = "1.10"
 SUNRepresentations = "0.4, 0.5"
 ScopedValues = "1"
 StridedViews = "0.5"
-TensorAlgebra = "0.23.29"
+TensorAlgebra = "0.23.31"
 TensorKit = "0.17.4"
 TensorKitSectors = "0.3.8"
 TupleTools = "1.6"
