@@ -11,6 +11,14 @@ The sector of each block of a graded axis, in block order.
 """
 function sectors end
 
+"""
+    datalengths(g)
+
+The multiplicity of each block of a graded axis, in block order. A block with sector `s` and
+multiplicity `m` has length `length(s) * m`.
+"""
+function datalengths end
+
 # ========================  derived accessors  ========================
 
 sectorlengths(g::AbstractGradedOneTo) = length.(sectors(g))
