@@ -144,10 +144,14 @@ for pushforward! in (:qr_null_pushforward!, :lq_null_pushforward!)
     end
 end
 # TensorKit's versions of these iterate over the blocks of `A` as well as `ΔA`, which fails for
-# `A = nothing`, so the blocks are passed to the dense pushforwards here.
+# `A = nothing`, so the blocks are passed to the dense pushforwards here. `svd_vals_pushforward!`
+# passes the kept values `ind` positionally, which is always `Colon()` here since the truncated
+# factorizations have no forward rules.
 nothing_or_block(x, c) = isnothing(x) ? x : TK.block(x, c)
 for pushforward! in (:svd_pushforward!, :eig_pushforward!, :eigh_pushforward!)
-    @eval function MAK.$pushforward!(ΔA::FusedGradedMatrix, A, F, ΔF; kwargs...)
+    @eval function MAK.$pushforward!(
+            ΔA::FusedGradedMatrix, A, F, ΔF, ::Colon = Colon(); kwargs...
+        )
         t = nothing_or_tensormap(A)
         F_t = map(nothing_or_tensormap, F)
         ΔF_t = map(nothing_or_tensormap, ΔF)
