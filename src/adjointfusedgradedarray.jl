@@ -39,6 +39,7 @@ axes_codomain(a::AdjointFusedGradedArray) = axes_domain(parent(a))
 axes_domain(a::AdjointFusedGradedArray) = axes_codomain(parent(a))
 
 Base.dataids(a::AdjointFusedGradedArray) = Base.dataids(parent(a))
+buffer(a::AdjointFusedGradedArray) = buffer(parent(a))
 function Adapt.adapt_structure(to, a::AdjointFusedGradedArray)
     return AdjointFusedGradedArray(adapt(to, parent(a)))
 end
