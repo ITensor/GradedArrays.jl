@@ -486,6 +486,22 @@ function MAK.findtruncated_svd(v::FusedGradedVector, strategy::MAK.TruncationInt
     ]
 end
 
+# A union of arbitrary kept subsets, such as from `truncfilter`, is not sorted on its own.
+function MAK.findtruncated(v::FusedGradedVector, strategy::MAK.TruncationUnion)
+    inds = map(s -> MAK.findtruncated(v, s), strategy.components)
+    return [
+        sort!(collect(mapreduce(Base.Fix2(getindex, i), MAK._ind_union, inds)))
+            for i in 1:length(sectordata(v))
+    ]
+end
+function MAK.findtruncated_svd(v::FusedGradedVector, strategy::MAK.TruncationUnion)
+    inds = map(s -> MAK.findtruncated_svd(v, s), strategy.components)
+    return [
+        sort!(collect(mapreduce(Base.Fix2(getindex, i), MAK._ind_union, inds)))
+            for i in 1:length(sectordata(v))
+    ]
+end
+
 # Sectors whose singular values are all truncated are dropped from the bond, as TensorKit's
 # `truncate_space` does. The other axes of `U` and `Vᴴ` keep all of their sectors.
 function MAK.truncate(

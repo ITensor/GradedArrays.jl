@@ -472,12 +472,19 @@ end
                 MAK.trunctol(; atol = 1.0e-12),
                 MAK.truncfilter(x -> x > 2),
                 MAK.truncrank(2) & MAK.trunctol(; atol = 1.0e-12),
+                MAK.truncrank(2) | MAK.trunctol(; atol = 3.5),
             )
             for f in (MAK.findtruncated, MAK.findtruncated_svd)
                 inds = f(dev(v), trunc)
                 @test inds isa Vector{<:Union{Vector{Int}, UnitRange{Int}}}
                 @test inds == f(v, trunc)
             end
+        end
+
+        # A union keeps what any of its strategies keeps, block by block, in sorted order.
+        small, largest = MAK.truncfilter(x -> x < 2), MAK.truncrank(1)
+        for f in (MAK.findtruncated, MAK.findtruncated_svd)
+            @test f(dev(v), small | largest) == sort!.(union.(f(v, small), f(v, largest)))
         end
 
         trunc = MAK.truncrank(3) & MAK.trunctol(; atol = 1.0e-12)
