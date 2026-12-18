@@ -183,7 +183,8 @@ sectordata(v::FusedGradedVector) = SectorData(v, v.datalayout)
 axes_codomain(v::FusedGradedVector) = (v.axis,)
 axes_domain(v::FusedGradedVector) = ()
 
-Base.dataids(v::FusedGradedVector) = Base.dataids(v.buffer)
+# An empty buffer has no data ids, see the `FusedGradedMatrix` method.
+Base.dataids(v::FusedGradedVector) = isempty(v.buffer) ? () : Base.dataids(v.buffer)
 Base.parent(v::FusedGradedVector) = v.buffer
 
 buffer(v::FusedGradedVector) = v.buffer

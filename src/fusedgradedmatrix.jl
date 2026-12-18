@@ -143,8 +143,10 @@ sectordata(m::FusedGradedMatrix) = SectorData(m, m.datalayout)
 axes_codomain(m::FusedGradedMatrix) = (m.axis_codomain,)
 axes_domain(m::FusedGradedMatrix) = (m.axis_domain,)
 
-# Lets `Base.mightalias` detect sharing with the buffer and its wrappers.
-Base.dataids(m::FusedGradedMatrix) = Base.dataids(m.buffer)
+# Lets `Base.mightalias` detect sharing with the buffer and its wrappers. An empty buffer has no
+# data ids: every zero-length `Memory` of an element type is one shared object, so empty buffers
+# would otherwise all look aliased, and `mightalias` only skips arrays that are `isempty` themselves.
+Base.dataids(m::FusedGradedMatrix) = isempty(m.buffer) ? () : Base.dataids(m.buffer)
 Base.parent(m::FusedGradedMatrix) = m.buffer
 
 # `buffer` is the flat storage, and `setbuffer` the same structure on new storage.
