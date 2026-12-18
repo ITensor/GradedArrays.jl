@@ -6,9 +6,10 @@ using GradedArrays: AbstractGradedOneTo, AbstractOrientedSector, FusedGradedDiag
     setbuffer
 using LinearAlgebra: LinearAlgebra
 using MatrixAlgebraKit: MatrixAlgebraKit as MAK
-using Mooncake: Mooncake, @foldable, @is_primitive, CoDual, Dual, MinimalCtx, NoFData,
-    NoRData, NoTangent, ReverseMode, primal, tangent, zero_dual, zero_fcodual
+using Mooncake: Mooncake, @foldable, @is_primitive, CoDual, DefaultCtx, Dual, MinimalCtx,
+    NoFData, NoRData, NoTangent, ReverseMode, primal, tangent, zero_dual, zero_fcodual
 using Random: AbstractRNG
+using TensorAlgebra: scale!
 
 # Axes, sectors and data layouts are discrete.
 for T in (
@@ -114,6 +115,12 @@ for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal, :GradedA
             return Mooncake.__verify_fdata_value(c, buffer(p), buffer(t))
         end
     end
+end
+
+# `scale!` uses TensorAlgebra's rule. Derived through the storage, the cotangent of the
+# coefficient would miss the quantum dimension weighing each block.
+for T in (:FusedGradedMatrix, :FusedGradedVector, :FusedGradedDiagonal, :GradedArray)
+    @eval @is_primitive DefaultCtx Tuple{typeof(scale!), <:$T, Number}
 end
 
 # Reductions

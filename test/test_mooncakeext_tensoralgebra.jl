@@ -3,7 +3,7 @@ using Mooncake: Mooncake
 using StableRNGs: StableRNG
 using TensorAlgebra: MatricizeContract, bipermutedimsconjadd!, bipermutedimsop,
     bipermutedimsopadd!, contract, contractalign, contractpermconjadd!, contractpermopadd!,
-    contractpermopalign
+    contractpermopalign, scale!
 using Test: @testset
 
 include("mooncakeext_setup.jl")
@@ -129,4 +129,16 @@ end
         rng, contractalign, (:l, :i), a1, (:i, :j, :k), a2, (:k, :j, :l);
         mode, is_primitive = false
     )
+end
+
+# Without a rule, the cotangent of `β` would miss the quantum dimensions, so this uses `SU2`.
+@testset "MooncakeExt scale! (fused=$fused, β::$(typeof(β)))" for fused in (false, true),
+        β in (0.7 + 0.2im, 0.7, 2)
+
+    rng = StableRNG(1234)
+    g = test_gradedrange(SU2)
+    mode = nothing
+    a = randn(rng, ComplexF64, (g,), (g,))
+    a = fused ? TensorAlgebra.matricize(a) : a
+    Mooncake.TestUtils.test_rule(rng, scale!, a, β; mode, is_primitive = true)
 end
