@@ -1227,6 +1227,23 @@ end
     @test Base.mightalias(d, MAK.diagview(d))
 end
 
+# Arrays with no stored blocks have empty buffers, which share one zero-length `Memory`, so they
+# must not be reported as aliased, including as the destination and input of a contraction.
+@testset "empty buffers are not aliased (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
+    g0 = gradedrange([U1(0) => 2])
+    g1 = gradedrange([U1(1) => 2])
+    g2 = gradedrange([U1(2) => 2])
+    a = dev(randn((g0,), (g1,)))
+    b = dev(randn((g1,), (g2,)))
+    @test isempty(matricize(a).buffer) && isempty(matricize(b).buffer)
+    @test !Base.mightalias(a, b)
+    @test !Base.mightalias(matricize(a), matricize(b))
+    c, = contract(a, (:i, :j), b, (:j, :k))
+    @test isempty(matricize(c).buffer)
+    @test axes(c) == (g0, dual(g2))
+end
+
 # Contract destinations are allocated without a `zero!` pass, so every consumer must overwrite
 # them in full. The critical case is a destination whose coupled-sector set strictly contains
 # the product's stored sectors (here the bond misses U1(1), which both external legs carry):
