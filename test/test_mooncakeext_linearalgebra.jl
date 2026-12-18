@@ -3,8 +3,8 @@ using LinearAlgebra: diag, dot, norm, tr
 using MatrixAlgebraKit: truncrank
 using Mooncake: Mooncake
 using StableRNGs: StableRNG
-using TensorAlgebra: TensorAlgebra, bipermutedims, contractalign, eigh_full, eigh_vals,
-    left_polar, qr_compact, svd_compact, svd_trunc, svd_vals
+using TensorAlgebra: TensorAlgebra, bipermutedims, contractalign, eig_trunc, eigh_full,
+    eigh_trunc, eigh_vals, left_polar, qr_compact, svd_compact, svd_trunc, svd_vals
 using Test: @test_throws, @testset
 
 include("mooncakeext_setup.jl")
@@ -51,6 +51,19 @@ function eigh_loss(b, w)
     vd = contractalign((:a, :b, :r′), v, (:a, :b, :r), d, (:r, :r′))
     vdvᴴ = contractalign((:a, :b, :a′, :b′), vd, (:a, :b, :r′), conj(v), (:a′, :b′, :r′))
     return norm(d)^3 + real(dot(w, vdvᴴ))
+end
+# `truncrank(3)` drops values from every block, cutting between nondegenerate eigenvalues.
+function eigh_trunc_loss(b, w)
+    h = contractalign((:a, :b, :a′, :b′), b, (:a, :b, :k), conj(b), (:a′, :b′, :k))
+    d, v = eigh_trunc(h, (1, 2), (3, 4); trunc = truncrank(3))
+    vd = contractalign((:a, :b, :r′), v, (:a, :b, :r), d, (:r, :r′))
+    vdvᴴ = contractalign((:a, :b, :a′, :b′), vd, (:a, :b, :r′), conj(v), (:a′, :b′, :r′))
+    return norm(d)^3 + real(dot(w, vdvᴴ))
+end
+# The eigenvectors of a non-Hermitian matrix aren't unitary, so only the kept eigenvalues enter.
+function eig_trunc_loss(a)
+    d = first(eig_trunc(a, (:a, :b, :c, :d), (:c, :a), (:d, :b); trunc = truncrank(5)))
+    return real(tr(d)) + norm(d)^3
 end
 
 # The reductions weigh the blocks by quantum dimensions, which their rules must not count twice,
@@ -140,6 +153,16 @@ end
         b = randn(rng, elt, (g, g), (g,))
         w_h = randn(rng, elt, (g, g), (g, g))
         Mooncake.TestUtils.test_rule(rng, eigh_loss, b, w_h; mode, is_primitive = false)
+    end
+    @testset "eigh_trunc" begin
+        b = randn(rng, elt, (g, g), (g,))
+        w_h = randn(rng, elt, (g, g), (g, g))
+        Mooncake.TestUtils.test_rule(
+            rng, eigh_trunc_loss, b, w_h; mode, is_primitive = false
+        )
+    end
+    @testset "eig_trunc" begin
+        Mooncake.TestUtils.test_rule(rng, eig_trunc_loss, a; mode, is_primitive = false)
     end
     @testset "svd_vals" begin
         Mooncake.TestUtils.test_rule(rng, svd_vals_loss, a; mode, is_primitive = false)
