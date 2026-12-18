@@ -512,6 +512,12 @@ function to_tensormap(d::FusedGradedDiagonal, axes_codomain::Tuple, axes_domain:
         MAK.diagview(d).buffer, ElementarySpace(fusesectors(only(axes_codomain)))
     )
 end
+# MatrixAlgebraKit's pushforwards of the values-only factorizations wrap the tangent of the values
+# in a `Diagonal`, where its pullbacks use `MAK.diagonal`. This can go once they use
+# `MAK.diagonal` too.
+function to_tensormap(d::Diagonal{<:Any, <:FusedGradedVector})
+    return to_tensormap(FusedGradedDiagonal(d.diag))
+end
 # `adjoint` swaps codomain and domain back.
 function to_tensormap(m::AdjointFusedGradedMatrix, axes_codomain::Tuple, axes_domain::Tuple)
     return adjoint(to_tensormap(parent(m), axes_domain, axes_codomain))
