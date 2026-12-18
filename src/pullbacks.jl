@@ -21,54 +21,52 @@ function fullcotangent(Δa::DiagonalGradedArray)
     return zero!(TA.similar_map(Δa, eltype(Δa), axes_codomain(Δa), axes_domain(Δa)))
 end
 
+# The cotangents of `a1` and `a2`, positions 6 and 10 of `contractpermconjadd!`, each twist the
+# other factor.
 function TA.contractpermconjadd_pullback!(
-        algorithm::TA.ContractAlgorithm,
-        Δa_dest, Δa1, Δa2, a_dest::GradedArray, perm_dest_codomain, perm_dest_domain,
+        k::Val{6}, Δa1, Δa_dest, algorithm::TA.ContractAlgorithm,
+        a_dest, perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1::GradedArray, perm1_codomain, perm1_domain,
         isconj2::Bool, a2::GradedArray, perm2_codomain, perm2_domain, α::Number, β::Number
     )
-    # Taken from the untwisted factors, before the generic pullback overwrites `Δa_dest`.
-    Δα = if α isa Union{Integer, Complex{<:Integer}}
-        nothing
-    else
-        Δα′ = dot(
-            TA.contractpermconjalign(
-                perm_dest_codomain, perm_dest_domain,
-                isconj1, a1, perm1_codomain, perm1_domain,
-                isconj2, a2, perm2_codomain, perm2_domain
-            ),
-            Δa_dest
-        )
-        α isa Real ? oftype(α, real(Δα′)) : oftype(α, Δα′)
-    end
     Δa1_full = fullcotangent(Δa1)
-    Δa2_full = fullcotangent(Δa2)
-    # The cotangent of each factor involves only the other factor, so both are twisted at once.
-    a1′ = cotangent_twisted(isconj1, a1, perm1_domain, perm1_codomain)
     a2′ = cotangent_twisted(isconj2, a2, perm2_codomain, perm2_domain)
-    _, _, _, _, Δβ = @invoke TA.contractpermconjadd_pullback!(
-        algorithm::TA.ContractAlgorithm, Δa_dest, Δa1_full, Δa2_full, a_dest::Any,
-        perm_dest_codomain, perm_dest_domain,
-        isconj1::Bool, a1′::Any, perm1_codomain, perm1_domain,
-        isconj2::Bool, a2′::Any, perm2_codomain, perm2_domain, α::Number, β::Number
+    @invoke TA.contractpermconjadd_pullback!(
+        k, Δa1_full, Δa_dest, algorithm, a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1, a1::Any, perm1_codomain, perm1_domain,
+        isconj2, a2′::Any, perm2_codomain, perm2_domain, α, β
     )
     Δa1_full === Δa1 || TA.add!(Δa1, TA.projectto!(similar(Δa1), Δa1_full))
+    return Δa1
+end
+function TA.contractpermconjadd_pullback!(
+        k::Val{10}, Δa2, Δa_dest, algorithm::TA.ContractAlgorithm,
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1::GradedArray, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2::GradedArray, perm2_codomain, perm2_domain, α::Number, β::Number
+    )
+    Δa2_full = fullcotangent(Δa2)
+    a1′ = cotangent_twisted(isconj1, a1, perm1_domain, perm1_codomain)
+    @invoke TA.contractpermconjadd_pullback!(
+        k, Δa2_full, Δa_dest, algorithm, a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1, a1′::Any, perm1_codomain, perm1_domain,
+        isconj2, a2::Any, perm2_codomain, perm2_domain, α, β
+    )
     Δa2_full === Δa2 || TA.add!(Δa2, TA.projectto!(similar(Δa2), Δa2_full))
-    return Δa_dest, Δa1, Δa2, Δα, Δβ
+    return Δa2
 end
 
 # ========================  permutation pullback  ========================
+# The cotangent of `src`, position 3 of `bipermutedimsconjadd!`.
 function TA.bipermutedimsconjadd_pullback!(
-        Δdest, Δsrc::DiagonalGradedArray, dest, isconj::Bool, src,
+        k::Val{3}, Δsrc::DiagonalGradedArray, Δdest, dest, isconj::Bool, src,
         perm_codomain, perm_domain, α::Number, β::Number
     )
     Δsrc_full = fullcotangent(Δsrc)
-    _, _, Δα, Δβ = @invoke TA.bipermutedimsconjadd_pullback!(
-        Δdest, Δsrc_full::Any, dest, isconj::Bool, src,
-        perm_codomain, perm_domain, α::Number, β::Number
+    @invoke TA.bipermutedimsconjadd_pullback!(
+        k, Δsrc_full::Any, Δdest, dest, isconj, src, perm_codomain, perm_domain, α, β
     )
-    TA.add!(Δsrc, TA.projectto!(similar(Δsrc), Δsrc_full))
-    return Δdest, Δsrc, Δα, Δβ
+    return TA.add!(Δsrc, TA.projectto!(similar(Δsrc), Δsrc_full))
 end
 
 # ========================  factorization pullbacks  ========================
