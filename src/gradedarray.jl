@@ -845,14 +845,15 @@ function matricized_contract_layout(
     )
 end
 
-# The number of elements copied to matricize `a`, or to write the destination, through one split.
+# The number of stored elements copied to matricize `a`, or to write the destination, through one
+# split. Not `length(a)`, which counts the dense elements and can overflow for large tensors.
 function cost(
         ::typeof(TensorAlgebra.matricizeconj), isconj::Bool, a, perm_codomain, perm_domain
     )
     TensorAlgebra.isoutputview(
         TensorAlgebra.matricizeconj, isconj, a, perm_codomain, perm_domain
     ) && return 0
-    return length(a)
+    return length(buffer(a))
 end
 function cost(
         ::typeof(TensorAlgebra.unmatricizeadd!), a_dest, perm_codomain, perm_domain
@@ -860,7 +861,7 @@ function cost(
     TensorAlgebra.isoutputview(
         TensorAlgebra.matricizeconj, false, a_dest, perm_codomain, perm_domain
     ) && return 0
-    return length(a_dest)
+    return length(buffer(a_dest))
 end
 
 # One storage layout of the graded contraction, with `a1` and `a2` the left and right factor.
@@ -882,7 +883,7 @@ function contractpermconjadd_layout!(
             !TensorAlgebra.isoutputview(
             TensorAlgebra.matricizeconj, isconj2, a2, perm2_codomain, perm2_domain
         )
-        twist1 = copy1 ⊻ copy2 ? copy1 : length(a1) < length(a2)
+        twist1 = copy1 ⊻ copy2 ? copy1 : length(buffer(a1)) < length(buffer(a2))
         twist2 = !twist1
     end
     a1_mat = if twist1
