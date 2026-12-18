@@ -474,14 +474,30 @@ end
 function MAK.findtruncated(v::FusedGradedVector, strategy::MAK.TruncationIntersection)
     inds = map(s -> MAK.findtruncated(v, s), strategy.components)
     return [
-        mapreduce(Base.Fix2(getindex, i), MAK._ind_intersect, inds)
+        mapreduce(Base.Fix2(getindex, i), intersect, inds)
             for i in 1:length(sectordata(v))
     ]
 end
 function MAK.findtruncated_svd(v::FusedGradedVector, strategy::MAK.TruncationIntersection)
     inds = map(s -> MAK.findtruncated_svd(v, s), strategy.components)
     return [
-        mapreduce(Base.Fix2(getindex, i), MAK._ind_intersect, inds)
+        mapreduce(Base.Fix2(getindex, i), intersect, inds)
+            for i in 1:length(sectordata(v))
+    ]
+end
+
+# A union of arbitrary kept subsets, such as from `truncfilter`, is not sorted on its own.
+function MAK.findtruncated(v::FusedGradedVector, strategy::MAK.TruncationUnion)
+    inds = map(s -> MAK.findtruncated(v, s), strategy.components)
+    return [
+        sort!(mapreduce(Base.Fix2(getindex, i), union, inds; init = Int[]))
+            for i in 1:length(sectordata(v))
+    ]
+end
+function MAK.findtruncated_svd(v::FusedGradedVector, strategy::MAK.TruncationUnion)
+    inds = map(s -> MAK.findtruncated_svd(v, s), strategy.components)
+    return [
+        sort!(mapreduce(Base.Fix2(getindex, i), union, inds; init = Int[]))
             for i in 1:length(sectordata(v))
     ]
 end
