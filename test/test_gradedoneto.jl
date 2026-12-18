@@ -73,6 +73,7 @@ using Test: @test, @test_throws, @testset
     @testset "length — SU2 (non-abelian)" begin
         g = gradedrange([SU2(0) => 1, SU2(1 // 2) => 2, SU2(1) => 3])
         @test length(g) == 1 * 1 + 2 * 2 + 3 * 3  # 1 + 4 + 9 = 14
+        @test datalengths(g) == [1, 2, 3]
     end
 
     @testset "length — empty" begin
