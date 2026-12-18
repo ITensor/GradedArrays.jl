@@ -76,6 +76,9 @@ end
 # pullbacks block by block, on `TensorMap`s that share storage with the fused matrices so the
 # cotangent is written in place.
 
+# The tangents and cotangents of outputs that aren't computed, or not needed, are `nothing`.
+nothing_or_tensormap(x) = isnothing(x) ? x : to_tensormap(x)
+
 for pullback! in (
         :qr_pullback!, :lq_pullback!, :left_polar_pullback!, :right_polar_pullback!,
         :svd_trunc_pullback!, :eig_trunc_pullback!, :eigh_trunc_pullback!,
@@ -83,7 +86,7 @@ for pullback! in (
     @eval function MAK.$pullback!(ΔA::FusedGradedMatrix, A, F, ΔF; kwargs...)
         MAK.$pullback!(
             to_tensormap(ΔA), to_tensormap(A), map(to_tensormap, F),
-            map(Δ -> isnothing(Δ) ? Δ : to_tensormap(Δ), ΔF);
+            map(nothing_or_tensormap, ΔF);
             kwargs...
         )
         return ΔA
@@ -110,9 +113,55 @@ for pullback! in (:svd_pullback!, :eig_pullback!, :eigh_pullback!)
         end
         MAK.$pullback!(
             to_tensormap(ΔA), to_tensormap(A), map(to_tensormap, F),
-            map(Δ -> isnothing(Δ) ? Δ : to_tensormap(Δ), ΔF),
+            map(nothing_or_tensormap, ΔF),
             inds_tensorkit; kwargs...
         )
         return ΔA
+    end
+end
+
+# ========================  factorization pushforwards  ========================
+# MatrixAlgebraKit's forward rules call these with `A = nothing` when the factorization overwrote
+# `A`.
+
+for pushforward! in (
+        :qr_pushforward!, :lq_pushforward!, :left_polar_pushforward!, :right_polar_pushforward!,
+    )
+    @eval function MAK.$pushforward!(ΔA::FusedGradedMatrix, A, F, ΔF; kwargs...)
+        MAK.$pushforward!(
+            to_tensormap(ΔA), nothing_or_tensormap(A), map(nothing_or_tensormap, F),
+            map(nothing_or_tensormap, ΔF); kwargs...
+        )
+        return ΔF
+    end
+end
+for pushforward! in (:qr_null_pushforward!, :lq_null_pushforward!)
+    @eval function MAK.$pushforward!(ΔA::FusedGradedMatrix, A, N, ΔN; kwargs...)
+        MAK.$pushforward!(
+            to_tensormap(ΔA), to_tensormap(A), to_tensormap(N), to_tensormap(ΔN); kwargs...
+        )
+        return ΔN
+    end
+end
+# TensorKit's versions of these iterate over the blocks of `A` as well as `ΔA`, which fails for
+# `A = nothing`, so the blocks are passed to the dense pushforwards here. `svd_vals_pushforward!`
+# passes the kept values `ind` positionally, which is always `Colon()` here since the truncated
+# factorizations have no forward rules.
+nothing_or_block(x, c) = isnothing(x) ? x : TK.block(x, c)
+for pushforward! in (:svd_pushforward!, :eig_pushforward!, :eigh_pushforward!)
+    @eval function MAK.$pushforward!(
+            ΔA::FusedGradedMatrix, A, F, ΔF, ::Colon = Colon(); kwargs...
+        )
+        t = nothing_or_tensormap(A)
+        F_t = map(nothing_or_tensormap, F)
+        ΔF_t = map(nothing_or_tensormap, ΔF)
+        TK.foreachblock(to_tensormap(ΔA)) do c, (Δb,)
+            MAK.$pushforward!(
+                Δb, nothing_or_block(t, c), nothing_or_block.(F_t, Ref(c)),
+                nothing_or_block.(ΔF_t, Ref(c)); kwargs...
+            )
+            return nothing
+        end
+        return ΔF
     end
 end
