@@ -439,28 +439,38 @@ function MAK.findtruncated_svd(v::FusedGradedVector, strategy::MAK.TruncationByO
     return MAK.findtruncated(v, strategy)
 end
 
-# One error budget across all blocks, discarding the smallest values first.
+# One error budget across all blocks, discarding the smallest values first. Adapted from
+# TensorKit's `findtruncated(::SectorVector, ::TruncationByError)`, which sorts the values
+# across blocks and weights each one by its sector's dimension. The rule for how many to
+# discard follows MatrixAlgebraKit's dense `findtruncated(::AbstractVector, ::TruncationByError)`:
+# the error is summed from the smallest value up, so that tiny values aren't lost to roundoff,
+# and values are discarded while that sum stays strictly below the budget.
 function MAK.findtruncated(v::FusedGradedVector, strategy::MAK.TruncationByError)
     (isfinite(strategy.p) && strategy.p > 0) ||
         throw(ArgumentError(lazy"p-norm with p=$(strategy.p) not supported"))
     p = strategy.p
-    total_norm_p = LinearAlgebra.norm(v, strategy.p)^p
-    ϵᵖmax = max(strategy.atol^p, strategy.rtol^p * total_norm_p)
-
+    axsectors = sectors(only(axes(v)))
     all_entries = [
         (abs(val), i, j)
             for (i, b) in enumerate(sectordata(v))
             for (j, val) in enumerate(b)
     ]
     sort!(all_entries; by = first, rev = true)
+    errs_p = [absval^p * length(axsectors[i]) for (absval, i, _) in all_entries]
+    total_norm_p = sum(errs_p; init = zero(real(eltype(v))))
+    ϵᵖmax = max(strategy.atol^p, strategy.rtol^p * total_norm_p)
 
-    axsectors = sectors(only(axes(v)))
     kept = [Int[] for _ in sectordata(v)]
-    total_err_p = total_norm_p
-    for (absval, i, j) in all_entries
-        total_err_p -= absval^p * length(axsectors[i])
+    ϵᵖmax ≥ total_norm_p && return kept
+    ndiscard = 0
+    total_err_p = zero(total_norm_p)
+    for err_p in Iterators.reverse(errs_p)
+        total_err_p += err_p
+        total_err_p < ϵᵖmax || break
+        ndiscard += 1
+    end
+    for (_, i, j) in view(all_entries, 1:(length(all_entries) - ndiscard))
         push!(kept[i], j)
-        total_err_p > ϵᵖmax || break
     end
     sort!.(kept)
     return kept

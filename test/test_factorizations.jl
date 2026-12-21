@@ -386,6 +386,26 @@ end
             @test norm(A_rect - U * S * Vᴴ) ≈ ε atol = precision(eltype(A_rect))
         end
 
+        @testset "truncerror matches dense truncerror" begin
+            # Zero out the smallest singular values, leaving roundoff-sized values behind.
+            U0, S0, Vᴴ0 = MAK.svd_compact(A_rect)
+            s0 = MAK.diagview(S0)
+            for b in values(sectordata(s0))
+                b[(end - 1):end] .= 0
+            end
+            A_def = U0 * S0 * Vᴴ0
+            s = MAK.diagview(MAK.svd_vals(A_def))
+            # U1 sectors all have dimension 1, so this must agree with the ungraded rule.
+            s_dense = sort!(reduce(vcat, collect(values(sectordata(s)))); rev = true)
+            for rtol in (0, 1.0e-30, 1.0e-12, 0.1, 0.5, 1, 2)
+                kept = MAK.findtruncated_svd(s, truncerror(; rtol))
+                kept_dense = MAK.findtruncated_svd(s_dense, truncerror(; rtol))
+                @test sum(length, kept) == length(kept_dense)
+            end
+            @test sum(length, MAK.findtruncated_svd(s, truncerror(; rtol = 0))) == length(s)
+            @test sum(length, MAK.findtruncated_svd(s, truncerror(; rtol = 1))) == 0
+        end
+
         @testset "combined (truncrank & trunctol)" begin
             U, S, Vᴴ, ε =
                 MAK.svd_trunc(A_rect; trunc = truncrank(3) & trunctol(; atol = 0.3))
