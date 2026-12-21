@@ -387,14 +387,15 @@ end
         end
 
         @testset "truncerror matches dense truncerror" begin
-            # Zero out the smallest singular values, leaving roundoff-sized values behind.
+            # Zero out the smallest singular value in each sector, leaving roundoff-sized values
+            # behind.
             U0, S0, Vᴴ0 = MAK.svd_compact(A_rect)
             s0 = MAK.diagview(S0)
             for b in values(sectordata(s0))
-                b[(end - 1):end] .= 0
+                b[end] = 0
             end
             A_def = U0 * S0 * Vᴴ0
-            s = MAK.diagview(MAK.svd_vals(A_def))
+            s = MAK.svd_vals(A_def)
             # U1 sectors all have dimension 1, so this must agree with the ungraded rule.
             s_dense = sort!(reduce(vcat, collect(values(sectordata(s)))); rev = true)
             for rtol in (0, 1.0e-30, 1.0e-12, 0.1, 0.5, 1, 2)
