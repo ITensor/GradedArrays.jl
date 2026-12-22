@@ -416,7 +416,9 @@ end
             TensorKit.permute(TensorKit.TensorMap(a), ((2,), (1,)))
     end
 
-    @testset "identity permute of a fused matrix ($G, arraytype=$arrayt)" for (G, g) in (
+    # A full-codomain permute of a fused matrix or diagonal wraps it as a `GradedArray`.
+    @testset "full-codomain permute of a fused matrix ($G, arraytype=$arrayt)" for (G, g) in
+            (
                 ("U1", gradedrange([U1(0) => 2, U1(1) => 3])),
                 ("SU2", gradedrange([SU2(0) => 2, SU2(1) => 3])),
             ),
@@ -425,10 +427,11 @@ end
         dev = adapt(arrayt)
         m = matricize(randn((g,), (g,)))
         _, S, _ = MAK.svd_compact(m)
-        m, S = dev(m), dev(S)
-        for x in (m, S)
-            @test TensorAlgebra.permutedims(x, (1, 2)) ≈ x
-            @test_throws ArgumentError TensorAlgebra.permutedims(x, (2, 1))
+        for x in (m, S), perm in ((1, 2), (2, 1))
+            p = TensorAlgebra.permutedims(dev(x), perm)
+            @test p isa GradedArray
+            @test TensorKit.TensorMap(adapt(Array, p)) ≈
+                TensorKit.permute(TensorKit.TensorMap(GradedArray(x)), (perm, ()))
         end
         @test TensorAlgebra.permuteddims(S, [1, 2]) === S
     end
@@ -627,15 +630,12 @@ end
             @test p !== M
         end
 
-        # The single-permutation identity permute splits at the stored `{1,1}` split and stays fused.
+        # A full-codomain permute can't be held in fused storage, so it returns a `GradedArray`.
         for p in (TensorAlgebra.permutedims(M, (1, 2)), permutedims(M, (1, 2)))
-            @test p isa FusedGradedMatrix
-            @test p == M
+            @test p isa GradedArray
         end
 
-        # A transposing permute is unrepresentable for a fused matrix and errors instead of
-        # silently densifying into a `GradedArray`.
-        @test_throws ArgumentError TensorAlgebra.permutedims(M, (2, 1))
+        # A bipermute that fused storage can't hold errors.
         @test_throws ArgumentError TensorAlgebra.permutedims(M, (2,), (1,))
 
         # `similar_map` with explicit axes off fused storage is undefined.
