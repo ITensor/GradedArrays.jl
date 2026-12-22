@@ -145,7 +145,12 @@ function TensorAlgebra.matricizeconjcopy(
     )
     !isconj && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain) &&
         return FusedGradedDiagonal(copy(MAK.diagview(d)))
-    return TensorAlgebra.permutedimsconj(isconj, d, perm_codomain, perm_domain)
+    isconj && perm_codomain == (2,) && perm_domain == (1,) &&
+        return TensorAlgebra.permutedimsconj(isconj, d, perm_codomain, perm_domain)
+    # A transpose has a dual codomain axis, which fused storage can't hold as is.
+    return TensorAlgebra.matricizeconjcopy(
+        isconj, GradedArray(d), perm_codomain, perm_domain
+    )
 end
 function TensorAlgebra.matricizeopcopy(
         op, d::FusedGradedDiagonal, perm_codomain, perm_domain

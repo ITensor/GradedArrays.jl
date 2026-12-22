@@ -552,6 +552,23 @@ function TensorAlgebra.bipermutedimsopadd!(
         y, TA.isopconj(op), x, perm_codomain, perm_domain, α, β
     )
 end
+# The destination of a fused matrix permute that fused storage can't hold.
+function TensorAlgebra.bipermutedimsconjadd!(
+        y::GradedArray, isconj::Bool, x::AbstractFusedGradedMatrix,
+        perm_codomain, perm_domain, α::Number, β::Number
+    )
+    return TensorAlgebra.bipermutedimsconjadd!(
+        y, isconj, GradedArray(x), perm_codomain, perm_domain, α, β
+    )
+end
+function TensorAlgebra.bipermutedimsopadd!(
+        y::GradedArray, op, x::AbstractFusedGradedMatrix,
+        perm_codomain, perm_domain, α::Number, β::Number
+    )
+    return TensorAlgebra.bipermutedimsconjadd!(
+        y, TA.isopconj(op), x, perm_codomain, perm_domain, α, β
+    )
+end
 
 # ============================  fermionic twist  ============================
 function TA.twist!(a::GradedArray, dims)
@@ -1034,7 +1051,12 @@ function TensorAlgebra.matricizeconjcopy(
     # A buffer copy, rather than a block-wise permute through `permutedimsconj`.
     !isconj && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain) &&
         return copy(m)
-    return TensorAlgebra.permutedimsconj(isconj, m, perm_codomain, perm_domain)
+    isconj && perm_codomain == (2,) && perm_domain == (1,) &&
+        return TensorAlgebra.permutedimsconj(isconj, m, perm_codomain, perm_domain)
+    # A transpose has a dual codomain axis, which fused storage can't hold as is.
+    return TensorAlgebra.matricizeconjcopy(
+        isconj, GradedArray(m), perm_codomain, perm_domain
+    )
 end
 function TensorAlgebra.matricizeopcopy(
         op, m::AbstractFusedGradedMatrix, perm_codomain, perm_domain
