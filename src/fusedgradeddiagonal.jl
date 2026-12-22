@@ -96,7 +96,7 @@ end
 
 # A transpose would make the codomain axis dual, which a `FusedGradedDiagonal` cannot represent.
 function TensorAlgebra.permuteddims(d::FusedGradedDiagonal, perm)
-    perm == (1, 2) || throw(
+    Tuple(perm) == (1, 2) || throw(
         ArgumentError(
             "permuting a `FusedGradedDiagonal` by `$perm` is not supported; only the identity permutation is allowed"
         )

@@ -511,6 +511,11 @@ end
 function TensorAlgebra.permutedims(a::AbstractFusedGradedArray, perm)
     return TA.permutedimsconj(false, a, perm, ())
 end
+# Splits `perm` at the stored `{1,1}` split rather than putting both axes in the codomain, which
+# fused storage can't hold, so the identity permute that named-tensor alignment does is accepted.
+function TensorAlgebra.permutedims(a::AbstractFusedGradedMatrix, perm)
+    return TA.permutedimsconj(false, a, (perm[1],), (perm[2],))
+end
 function TensorAlgebra.permutedims(a::AbstractFusedGradedArray, perm_codomain, perm_domain)
     return TA.permutedimsconj(false, a, perm_codomain, perm_domain)
 end
