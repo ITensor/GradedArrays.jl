@@ -497,7 +497,9 @@ function TensorAlgebra.allocate_output(
     # Any other result has a dual first axis or a split other than `{1,1}`, which fused storage
     # cannot hold, so it is a `GradedArray`.
     return TensorAlgebra.allocate_output(
-        TA.bipermutedimsconjscale, isconj, GradedArray(src), perm_codomain, perm_domain, α
+        TA.bipermutedimsconjscale, isconj,
+        GradedArray(src, axes_codomain(src), axes_domain(src)),
+        perm_codomain, perm_domain, α
     )
 end
 

@@ -149,7 +149,7 @@ function TensorAlgebra.matricizeconjcopy(
         return TensorAlgebra.permutedimsconj(isconj, d, perm_codomain, perm_domain)
     # A transpose has a dual codomain axis, which fused storage can't hold as is.
     return TensorAlgebra.matricizeconjcopy(
-        isconj, GradedArray(d), perm_codomain, perm_domain
+        isconj, GradedArray(d, axes_codomain(d), axes_domain(d)), perm_codomain, perm_domain
     )
 end
 function TensorAlgebra.matricizeopcopy(

@@ -558,7 +558,8 @@ function TensorAlgebra.bipermutedimsconjadd!(
         perm_codomain, perm_domain, α::Number, β::Number
     )
     return TensorAlgebra.bipermutedimsconjadd!(
-        y, isconj, GradedArray(x), perm_codomain, perm_domain, α, β
+        y, isconj, GradedArray(x, axes_codomain(x), axes_domain(x)), perm_codomain,
+        perm_domain, α, β
     )
 end
 function TensorAlgebra.bipermutedimsopadd!(
@@ -1055,7 +1056,7 @@ function TensorAlgebra.matricizeconjcopy(
         return TensorAlgebra.permutedimsconj(isconj, m, perm_codomain, perm_domain)
     # A transpose has a dual codomain axis, which fused storage can't hold as is.
     return TensorAlgebra.matricizeconjcopy(
-        isconj, GradedArray(m), perm_codomain, perm_domain
+        isconj, GradedArray(m, axes_codomain(m), axes_domain(m)), perm_codomain, perm_domain
     )
 end
 function TensorAlgebra.matricizeopcopy(
