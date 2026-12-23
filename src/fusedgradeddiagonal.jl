@@ -96,7 +96,7 @@ end
 
 # A transpose would make the codomain axis dual, which a `FusedGradedDiagonal` cannot represent.
 function TensorAlgebra.permuteddims(d::FusedGradedDiagonal, perm)
-    perm == (1, 2) || throw(
+    (length(perm) == 2 && TensorAlgebra.isidentityperm(perm)) || throw(
         ArgumentError(
             "permuting a `FusedGradedDiagonal` by `$perm` is not supported; only the identity permutation is allowed"
         )
@@ -145,7 +145,12 @@ function TensorAlgebra.matricizeconjcopy(
     )
     !isconj && TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain) &&
         return FusedGradedDiagonal(copy(MAK.diagview(d)))
-    return TensorAlgebra.permutedimsconj(isconj, d, perm_codomain, perm_domain)
+    isconj && perm_codomain == (2,) && perm_domain == (1,) &&
+        return TensorAlgebra.permutedimsconj(isconj, d, perm_codomain, perm_domain)
+    # A transpose has a dual codomain axis, which fused storage can't hold as is.
+    return TensorAlgebra.matricizeconjcopy(
+        isconj, GradedArray(d, axes_codomain(d), axes_domain(d)), perm_codomain, perm_domain
+    )
 end
 function TensorAlgebra.matricizeopcopy(
         op, d::FusedGradedDiagonal, perm_codomain, perm_domain

@@ -416,6 +416,41 @@ end
             TensorKit.permute(TensorKit.TensorMap(a), ((2,), (1,)))
     end
 
+    # A permute of a fused matrix or diagonal that fused storage can't hold returns a
+    # `GradedArray`, and the identity copy stays fused.
+    @testset "permute of a fused matrix ($G, arraytype=$arrayt)" for (G, g) in
+            (
+                ("U1", gradedrange([U1(0) => 2, U1(1) => 3])),
+                ("SU2", gradedrange([SU2(0) => 2, SU2(1) => 3])),
+            ),
+            arrayt in arraytypes
+
+        dev = adapt(arrayt)
+        m = matricize(randn((g,), (g,)))
+        _, S, _ = MAK.svd_compact(m)
+        for x in (m, S),
+                (perm_codomain, perm_domain) in
+                (((1, 2), ()), ((2, 1), ()), ((2,), (1,)), ((1,), (2,)))
+
+            p = TensorAlgebra.permutedims(dev(x), perm_codomain, perm_domain)
+            @test p isa (perm_codomain == (1,) ? typeof(dev(x)) : GradedArray)
+            p_graded = p isa GradedArray ? p : GradedArray(p)
+            @test TensorKit.TensorMap(adapt(Array, p_graded)) ≈ TensorKit.permute(
+                TensorKit.TensorMap(GradedArray(x)), (perm_codomain, perm_domain)
+            )
+        end
+        for x in (m, S), perm in ((1, 2), (2, 1))
+            @test TensorAlgebra.permutedims(dev(x), perm) isa GradedArray
+        end
+        # The transposed matricization of a fused matrix is a fused matrix.
+        for x in (m, S)
+            c = TensorAlgebra.matricizeconjcopy(false, dev(x), (2,), (1,))
+            @test c isa FusedGradedMatrix
+            @test adapt(Array, c) ≈ matricize(GradedArray(x), (2,), (1,))
+        end
+        @test TensorAlgebra.permuteddims(S, [1, 2]) === S
+    end
+
     @testset "undef constructors take a buffer type (arraytype=$arrayt)" for arrayt in
         arraytypes
 
@@ -597,7 +632,7 @@ end
         end
     end
 
-    @testset "fused matrix permute stays fused and rejects unrepresentable permutations" begin
+    @testset "fused matrix permute stays fused when fused storage can hold it" begin
         i = gradedrange([SU2(0) => 1, SU2(1 // 2) => 1])
         j = gradedrange([SU2(0) => 1, SU2(1 // 2) => 1])
         M = matricize(randn((i,), (j,)))
@@ -610,12 +645,13 @@ end
             @test p !== M
         end
 
-        # An all-codomain or transposing permute is unrepresentable for a fused matrix and errors
-        # instead of silently densifying into a `GradedArray`.
-        @test_throws ArgumentError TensorAlgebra.permutedims(M, (1, 2))
-        @test_throws ArgumentError TensorAlgebra.permutedims(M, (2, 1))
-        @test_throws ArgumentError permutedims(M, (1, 2))
-        @test_throws ArgumentError TensorAlgebra.permutedims(M, (2,), (1,))
+        # A full-codomain permute can't be held in fused storage, so it returns a `GradedArray`.
+        for p in (TensorAlgebra.permutedims(M, (1, 2)), permutedims(M, (1, 2)))
+            @test p isa GradedArray
+        end
+
+        # A bipermute that fused storage can't hold returns a `GradedArray`.
+        @test TensorAlgebra.permutedims(M, (2,), (1,)) isa GradedArray
 
         # `similar_map` with explicit axes off fused storage is undefined.
         @test_throws ArgumentError TensorAlgebra.similar_map(

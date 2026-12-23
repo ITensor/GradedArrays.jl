@@ -495,14 +495,11 @@ function TensorAlgebra.allocate_output(
     !isconj && perm_codomain == (1,) && perm_domain == (2,) && return similar(src, T)
     isconj && perm_codomain == (2,) && perm_domain == (1,) && return similar(src', T)
     # Any other result has a dual first axis or a split other than `{1,1}`, which fused storage
-    # cannot hold.
-    return throw(
-        ArgumentError(
-            "a fused graded matrix permute can only be an identity copy (`isconj = false`, " *
-                "`perm_codomain = (1,)`, `perm_domain = (2,)`) or an adjoint (`isconj = true`, " *
-                "`perm_codomain = (2,)`, `perm_domain = (1,)`); got `isconj = $isconj`, " *
-                "`perm_codomain = $perm_codomain`, `perm_domain = $perm_domain`"
-        )
+    # cannot hold, so it is a `GradedArray`.
+    return TensorAlgebra.allocate_output(
+        TA.bipermutedimsconjscale, isconj,
+        GradedArray(src, axes_codomain(src), axes_domain(src)),
+        perm_codomain, perm_domain, α
     )
 end
 
