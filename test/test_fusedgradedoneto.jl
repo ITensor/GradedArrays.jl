@@ -1,8 +1,8 @@
 using BlockArrays: blocklength, blocklengths
 using Dictionaries: Dictionary
 using GradedArrays: GradedArrays, AbstractGradedOneTo, FusedGradedOneTo, GradedOneTo, SU2,
-    U1, Z, datalengths, dual, flip, fusedgradedrange, gradedrange, isdual, sectorlengths,
-    sectors, sectortype
+    TensorKitSector, U1, Z, datalengths, dual, flip, fusedgradedrange, gradedrange, isdual,
+    sectorlengths, sectors, sectortype
 using TensorAlgebra: TensorAlgebra
 using TensorKit: TensorKit, ⊗
 using Test: @test, @test_throws, @testset
@@ -146,6 +146,23 @@ using Test: @test, @test_throws, @testset
             sectors(g)
         @test sectors(FusedGradedOneTo{U1, TensorKit.U1Irrep}([U1(0), U1(1)], [2, 3])) ==
             sectors(fg)
+    end
+
+    @testset "a wrapped sector type is kept" begin
+        W = TensorKitSector{TensorKit.U1Irrep}
+        w(n) = TensorKitSector(TensorKit.U1Irrep(n))
+        g = gradedrange([w(0) => 2, w(1) => 3])
+        fg = GradedArrays.fusesectors(g)
+        @test fg isa FusedGradedOneTo{W}
+        @test all(s -> s isa W, sectors(fg))
+        @test FusedGradedOneTo(g) isa FusedGradedOneTo{W}
+        @test sectortype(dual(fg)) === W
+        @test sectortype(flip(fg)) === W
+        @test sectortype(flip(g)) === W
+        @test sectortype(GradedArrays.tensor_product(g, g)) === W
+        # Equal to the same axes built from `U1`, since sectors compare through TensorKit.
+        gu = gradedrange([U1(0) => 2, U1(1) => 3])
+        @test sectors(flip(fg)) == sectors(flip(GradedArrays.fusesectors(gu)))
     end
 
     @testset "eachblockaxis / eachstructureaxis apply the arrow" begin

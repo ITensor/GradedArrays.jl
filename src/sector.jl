@@ -146,7 +146,7 @@ end
 twist(s::Sector) = TKS.twist(TKS.Sector(s))
 
 # The conjugate sector, which TensorKitSectors calls `dual`. Here `dual` flips the arrow instead.
-dual_sector(s::Sector) = Sector(TKS.dual(TKS.Sector(s)))
+dual_sector(s::S) where {S <: Sector} = convert(S, TKS.dual(TKS.Sector(s)))
 
 # `TKS.fermionparity` errors on a bosonic component of a product sector, such as the `U1Irrep`
 # in `FermionNumber = U1Irrep ⊠ FermionParity`, so define it for group irreps too.
@@ -170,10 +170,13 @@ end
 function fusion_rule(s1::Sector, s2::Sector)
     a = TKS.Sector(s1)
     b = TKS.Sector(s2)
+    # The shared sector type of `s1` and `s2`, or the abstract `Sector`, which `convert` infers
+    # from each result.
+    S = promote_type(typeof(s1), typeof(s2))
     fstyle = TKS.FusionStyle(typeof(s1)) & TKS.FusionStyle(typeof(s2))
-    fstyle === TKS.UniqueFusion() && return Sector(only(TKS.otimes(a, b)))
+    fstyle === TKS.UniqueFusion() && return convert(S, only(TKS.otimes(a, b)))
     return gradedrange(
-        vec([Sector(c) => Int(TKS.Nsymbol(a, b, c)) for c in TKS.otimes(a, b)])
+        vec([convert(S, c) => Int(TKS.Nsymbol(a, b, c)) for c in TKS.otimes(a, b)])
     )
 end
 

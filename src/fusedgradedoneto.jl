@@ -42,8 +42,8 @@ end
 function FusedGradedOneTo{S, I}(
         sectors::AbstractVector, datalengths::AbstractVector{<:Integer}, isdual::Bool = false
     ) where {S, I}
-    S === gradedarrays_sectortype(I) ||
-        throw(ArgumentError("$(S) is not the sector type of $(I)"))
+    I === tensorkit_sectortype(S) ||
+        throw(ArgumentError("$(I) is not the TensorKitSectors sector type of $(S)"))
     data = FusedGradedOneToData{I}(sectors, datalengths)
     check_input(FusedGradedOneTo, data.tensorkit_sectors, data.datalengths, isdual)
     return unchecked_fusedgradedoneto(S, I, data, isdual)
@@ -86,8 +86,10 @@ end
 TensorAlgebra.isdual(g::FusedGradedOneTo) = g.isdual
 tensorkit_sectors(g::FusedGradedOneTo) = g.data.tensorkit_sectors
 # Wrapped in a closure because `mappedarray` reads a bare type argument as the element type of
-# the result rather than as the function producing it, and `Sector` is abstract.
-sectors(g::FusedGradedOneTo) = mappedarray(c -> Sector(c), tensorkit_sectors(g))
+# the result rather than as the function producing it.
+function sectors(g::FusedGradedOneTo{S}) where {S}
+    return mappedarray(c -> convert(S, c), tensorkit_sectors(g))
+end
 datalengths(g::FusedGradedOneTo) = g.data.datalengths
 sectordatalengths(g::FusedGradedOneTo) = SortedArrayDictionary(sectors(g), datalengths(g))
 
@@ -125,7 +127,7 @@ function setsectors(g::FusedGradedOneTo{S, I}, cs::Vector{I}) where {S, I}
     i > length(gl) || throw(
         ArgumentError("sectors $(cs) do not cover the axis support $(gl)")
     )
-    return FusedGradedOneTo(cs, lens, isdual(g))
+    return FusedGradedOneTo{S, I}(cs, lens, isdual(g))
 end
 
 # ========================  dual, flip  ========================
@@ -135,10 +137,10 @@ function TensorAlgebra.dual(g::FusedGradedOneTo{S, I}) where {S, I}
 end
 
 # Conjugating the sectors can reorder them, so they are re-sorted.
-function flip(g::FusedGradedOneTo)
+function flip(g::FusedGradedOneTo{S, I}) where {S, I}
     flipped = map(TKS.dual, tensorkit_sectors(g))
     perm = sortperm(flipped)
-    return FusedGradedOneTo(flipped[perm], datalengths(g)[perm], !isdual(g))
+    return FusedGradedOneTo{S, I}(flipped[perm], datalengths(g)[perm], !isdual(g))
 end
 
 # ========================  show  ========================

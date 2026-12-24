@@ -59,12 +59,7 @@ datalengths(g::GradedOneTo) = g.data.datalengths
 TensorAlgebra.isdual(g::GradedOneTo) = g.isdual
 sectors(g::GradedOneTo) = g.data.sectors
 function fusesectors(g::GradedOneTo{S, I}) where {S, I}
-    return unchecked_fusedgradedoneto(
-        gradedarrays_sectortype(I),
-        I,
-        g.data.fused,
-        isdual(g)
-    )
+    return unchecked_fusedgradedoneto(S, I, g.data.fused, isdual(g))
 end
 
 # ========================  conversions between graded-axis types  ========================
@@ -94,9 +89,7 @@ function FusedGradedOneTo{S, I}(g::GradedOneTo{S, I}) where {S, I}
             "FusedGradedOneTo requires fused and sorted sectors: $(sectors(g))"
         )
     )
-    # `fused` has the sector type `gradedarrays_sectortype(I)`, so this passes it through
-    # unless `S` is a `TensorKitSector` wrapper, which the checked constructor rejects.
-    return FusedGradedOneTo{S, I}(fused)
+    return fused
 end
 
 function trivial(::Type{<:GradedOneTo{S}}) where {S}
