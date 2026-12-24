@@ -13,7 +13,7 @@ end
 function TK.ElementarySpace(g::AbstractGradedOneTo)
     check_fused_sorted(g)
     sp = Vect[tensorkit_sectortype(sectortype(g))](
-        TKS.Sector(c) => m for (c, m) in zip(sectors(g), datalengths(g))
+        c => m for (c, m) in zip(sectors(g), datalengths(g))
     )
     return isdual(g) ? dual(sp) : sp
 end
@@ -40,8 +40,12 @@ function GradedOneTo(V::ElementarySpace)
     return TK.isdual(V) ? dual(g) : g
 end
 
+# A bare space carries no `Sector` type, so it is inferred.
 function FusedGradedOneTo(V::ElementarySpace)
+    return FusedGradedOneTo{gradedarrays_sectortype(TK.sectortype(V))}(V)
+end
+function FusedGradedOneTo{S}(V::ElementarySpace) where {S}
     V0 = TK.isdual(V) ? TK.dual(V) : V
     cs = collect(TK.sectors(V0))
-    return FusedGradedOneTo(cs, Int[TK.dim(V0, c) for c in cs], TK.isdual(V))
+    return FusedGradedOneTo{S}(cs, Int[TK.dim(V0, c) for c in cs], TK.isdual(V))
 end

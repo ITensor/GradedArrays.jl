@@ -17,9 +17,12 @@ struct FusedGradedOneTo{S <: Sector, I <: TKS.Sector} <: AbstractGradedOneTo{S}
     data::FusedGradedOneToData{I}
     isdual::Bool
     global function unchecked_fusedgradedoneto(
-            data::FusedGradedOneToData{I}, isdual::Bool
-        ) where {I <: TKS.Sector}
-        return new{gradedarrays_sectortype(I), I}(data, isdual)
+            ::Type{S},
+            ::Type{I},
+            data,
+            isdual
+        ) where {S, I}
+        return new{S, I}(data, isdual)
     end
 end
 function TensorAlgebra.check_input(
@@ -36,12 +39,25 @@ function TensorAlgebra.check_input(
     return nothing
 end
 
+function FusedGradedOneTo{S, I}(
+        sectors::AbstractVector, datalengths::AbstractVector{<:Integer}, isdual::Bool = false
+    ) where {S, I}
+    I === tensorkit_sectortype(S) ||
+        throw(ArgumentError("$(I) is not the TensorKitSectors sector type of $(S)"))
+    data = FusedGradedOneToData{I}(sectors, datalengths)
+    check_input(FusedGradedOneTo, data.tensorkit_sectors, data.datalengths, isdual)
+    return unchecked_fusedgradedoneto(S, I, data, isdual)
+end
+function FusedGradedOneTo{S}(
+        sectors::AbstractVector, datalengths::AbstractVector{<:Integer}, isdual::Bool = false
+    ) where {S}
+    return FusedGradedOneTo{S, tensorkit_sectortype(S)}(sectors, datalengths, isdual)
+end
 function FusedGradedOneTo(
         tensorkit_sectors::Vector{I}, datalengths::Vector{Int}, isdual::Bool
     ) where {I <: TKS.Sector}
-    check_input(FusedGradedOneTo, tensorkit_sectors, datalengths, isdual)
-    return unchecked_fusedgradedoneto(
-        FusedGradedOneToData(tensorkit_sectors, datalengths), isdual
+    return FusedGradedOneTo{gradedarrays_sectortype(I), I}(
+        tensorkit_sectors, datalengths, isdual
     )
 end
 
@@ -51,10 +67,7 @@ function FusedGradedOneTo(
         sectors::AbstractVector{S}, datalengths::AbstractVector{<:Integer},
         isdual::Bool = false
     ) where {S <: Sector}
-    return FusedGradedOneTo(
-        tensorkit_sectortype(S)[TKS.Sector(s) for s in sectors],
-        collect(Int, datalengths), isdual
-    )
+    return FusedGradedOneTo{S}(sectors, datalengths, isdual)
 end
 
 # The keys must already be sorted and unique.
@@ -73,8 +86,10 @@ end
 TensorAlgebra.isdual(g::FusedGradedOneTo) = g.isdual
 tensorkit_sectors(g::FusedGradedOneTo) = g.data.tensorkit_sectors
 # Wrapped in a closure because `mappedarray` reads a bare type argument as the element type of
-# the result rather than as the function producing it, and `Sector` is abstract.
-sectors(g::FusedGradedOneTo) = mappedarray(c -> Sector(c), tensorkit_sectors(g))
+# the result rather than as the function producing it.
+function sectors(g::FusedGradedOneTo{S}) where {S}
+    return mappedarray(c -> convert(S, c), tensorkit_sectors(g))
+end
 datalengths(g::FusedGradedOneTo) = g.data.datalengths
 sectordatalengths(g::FusedGradedOneTo) = SortedArrayDictionary(sectors(g), datalengths(g))
 
@@ -90,8 +105,8 @@ end
 
 # ========================  setsectors  ========================
 
-function setsectors(g::FusedGradedOneTo{S}, ss::Vector{S}) where {S}
-    return setsectors(g, tensorkit_sectortype(S)[TKS.Sector(s) for s in ss])
+function setsectors(g::FusedGradedOneTo{S, I}, ss::Vector{S}) where {S, I}
+    return setsectors(g, convert(Vector{I}, ss))
 end
 
 # `cs` is stored as is, so axes set from the same vector share it. The loop doubles as the check
@@ -112,20 +127,20 @@ function setsectors(g::FusedGradedOneTo{S, I}, cs::Vector{I}) where {S, I}
     i > length(gl) || throw(
         ArgumentError("sectors $(cs) do not cover the axis support $(gl)")
     )
-    return FusedGradedOneTo(cs, lens, isdual(g))
+    return FusedGradedOneTo{S, I}(cs, lens, isdual(g))
 end
 
 # ========================  dual, flip  ========================
 
-function TensorAlgebra.dual(g::FusedGradedOneTo)
-    return unchecked_fusedgradedoneto(g.data, !isdual(g))
+function TensorAlgebra.dual(g::FusedGradedOneTo{S, I}) where {S, I}
+    return unchecked_fusedgradedoneto(S, I, g.data, !isdual(g))
 end
 
 # Conjugating the sectors can reorder them, so they are re-sorted.
-function flip(g::FusedGradedOneTo)
+function flip(g::FusedGradedOneTo{S, I}) where {S, I}
     flipped = map(TKS.dual, tensorkit_sectors(g))
     perm = sortperm(flipped)
-    return FusedGradedOneTo(flipped[perm], datalengths(g)[perm], !isdual(g))
+    return FusedGradedOneTo{S, I}(flipped[perm], datalengths(g)[perm], !isdual(g))
 end
 
 # ========================  show  ========================
@@ -168,14 +183,17 @@ end
 
 # ========================  conversions between graded-axis types  ========================
 
-FusedGradedOneTo(g::FusedGradedOneTo) = g
-
+FusedGradedOneTo(g::AbstractGradedOneTo{S}) where {S} = FusedGradedOneTo{S}(g)
+function FusedGradedOneTo{S}(g::AbstractGradedOneTo) where {S}
+    return FusedGradedOneTo{S, tensorkit_sectortype(S)}(g)
+end
+FusedGradedOneTo{S, I}(g::FusedGradedOneTo{S, I}) where {S, I} = g
 # Rejects unsorted or repeated sectors rather than re-sorting. Use `fusesectors` to merge them.
-function FusedGradedOneTo(g::AbstractGradedOneTo)
-    return FusedGradedOneTo(sectors(g), datalengths(g), isdual(g))
+function FusedGradedOneTo{S, I}(g::AbstractGradedOneTo) where {S, I}
+    return FusedGradedOneTo{S, I}(sectors(g), datalengths(g), isdual(g))
 end
 
-Base.convert(::Type{FusedGradedOneTo}, g::AbstractGradedOneTo) = FusedGradedOneTo(g)
+Base.convert(::Type{T}, g::AbstractGradedOneTo) where {T <: FusedGradedOneTo} = T(g)
 
 # ========================  fusesectors  ========================
 

@@ -22,6 +22,15 @@ abstract type Sector <: AbstractOrientedSector end
 
 # The type-level counterpart of `TensorKitSectors.Sector(s)`. Every concrete `Sector` defines it.
 tensorkit_sectortype(s::Sector) = tensorkit_sectortype(typeof(s))
+# Reached by an abstract `S`, such as the element type of a vector of mixed sectors.
+function tensorkit_sectortype(::Type{S}) where {S <: Sector}
+    return throw(
+        ArgumentError(
+            "a graded axis is graded by one symmetry, so its sectors need one concrete \
+            type, got $(S)"
+        )
+    )
+end
 
 # The inverse of `tensorkit_sectortype`, inferred from the `Sector` constructor.
 gradedarrays_sectortype(c::TKS.Sector) = gradedarrays_sectortype(typeof(c))
@@ -47,6 +56,10 @@ struct TensorKitSector{I <: TKS.Sector} <: Sector
 end
 TKS.Sector(s::TensorKitSector) = s.sector
 tensorkit_sectortype(::Type{TensorKitSector{I}}) where {I} = I
+
+Base.convert(::Type{I}, s::Sector) where {I <: TKS.Sector} = convert(I, TKS.Sector(s))
+Base.convert(::Type{S}, c::TKS.Sector) where {S <: Sector} = convert(S, Sector(c))
+Base.convert(::Type{TensorKitSector{I}}, c::TKS.Sector) where {I} = TensorKitSector{I}(c)
 
 Sector(s::Sector) = s
 Sector(c::TKS.Sector) = TensorKitSector(c)
@@ -133,7 +146,7 @@ end
 twist(s::Sector) = TKS.twist(TKS.Sector(s))
 
 # The conjugate sector, which TensorKitSectors calls `dual`. Here `dual` flips the arrow instead.
-dual_sector(s::Sector) = Sector(TKS.dual(TKS.Sector(s)))
+dual_sector(s::S) where {S <: Sector} = convert(S, TKS.dual(TKS.Sector(s)))
 
 # `TKS.fermionparity` errors on a bosonic component of a product sector, such as the `U1Irrep`
 # in `FermionNumber = U1Irrep ⊠ FermionParity`, so define it for group irreps too.
@@ -157,10 +170,13 @@ end
 function fusion_rule(s1::Sector, s2::Sector)
     a = TKS.Sector(s1)
     b = TKS.Sector(s2)
+    # The shared sector type of `s1` and `s2`, or the abstract `Sector`, which `convert` infers
+    # from each result.
+    S = promote_type(typeof(s1), typeof(s2))
     fstyle = TKS.FusionStyle(typeof(s1)) & TKS.FusionStyle(typeof(s2))
-    fstyle === TKS.UniqueFusion() && return Sector(only(TKS.otimes(a, b)))
+    fstyle === TKS.UniqueFusion() && return convert(S, only(TKS.otimes(a, b)))
     return gradedrange(
-        vec([Sector(c) => Int(TKS.Nsymbol(a, b, c)) for c in TKS.otimes(a, b)])
+        vec([convert(S, c) => Int(TKS.Nsymbol(a, b, c)) for c in TKS.otimes(a, b)])
     )
 end
 
