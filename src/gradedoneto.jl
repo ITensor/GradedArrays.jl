@@ -60,24 +60,24 @@ fusesectors(g::GradedOneTo) = unchecked_fusedgradedoneto(g.data.fused, isdual(g)
 
 # ========================  conversions between graded-axis types  ========================
 
-GradedOneTo(g::GradedOneTo) = g
-function GradedOneTo(g::AbstractGradedOneTo)
+function GradedOneTo(g::AbstractGradedOneTo{S}) where {S <: Sector}
+    return GradedOneTo{S, tensorkit_sectortype(S)}(g)
+end
+GradedOneTo{S, I}(g::GradedOneTo{S, I}) where {S <: Sector, I <: TKS.Sector} = g
+function GradedOneTo{S, I}(g::AbstractGradedOneTo{S}) where {S <: Sector, I <: TKS.Sector}
     return GradedOneTo(sectors(g), datalengths(g), isdual(g))
 end
 # An already-fused axis is its own fused form, so pass it through as the cache.
-function GradedOneTo(g::FusedGradedOneTo)
+function GradedOneTo{S, I}(g::FusedGradedOneTo{S, I}) where {S <: Sector, I <: TKS.Sector}
     return unchecked_gradedoneto(
         GradedOneToData(collect(sectors(g)), datalengths(g), g.data), isdual(g)
     )
-end
-function GradedOneTo{S, I}(g::AbstractGradedOneTo{S}) where {S <: Sector, I <: TKS.Sector}
-    return GradedOneTo(g)::GradedOneTo{S, I}
 end
 Base.convert(::Type{T}, g::AbstractGradedOneTo) where {T <: GradedOneTo} = T(g)
 
 # The strict conversion (reject rather than re-sort a non-canonical axis) reduces to
 # comparing the stored sectors with the precomputed fused form.
-function FusedGradedOneTo(g::GradedOneTo)
+function FusedGradedOneTo{S, I}(g::GradedOneTo{S, I}) where {S <: Sector, I <: TKS.Sector}
     fused = fusesectors(g)
     sectors(g) == sectors(fused) || throw(
         ArgumentError(

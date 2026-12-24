@@ -168,17 +168,15 @@ end
 
 # ========================  conversions between graded-axis types  ========================
 
-FusedGradedOneTo(g::FusedGradedOneTo) = g
-
-# Rejects unsorted or repeated sectors rather than re-sorting. Use `fusesectors` to merge them.
-function FusedGradedOneTo(g::AbstractGradedOneTo)
-    return FusedGradedOneTo(sectors(g), datalengths(g), isdual(g))
+function FusedGradedOneTo(g::AbstractGradedOneTo{S}) where {S <: Sector}
+    return FusedGradedOneTo{S, tensorkit_sectortype(S)}(g)
 end
-
+FusedGradedOneTo{S, I}(g::FusedGradedOneTo{S, I}) where {S <: Sector, I <: TKS.Sector} = g
+# Rejects unsorted or repeated sectors rather than re-sorting. Use `fusesectors` to merge them.
 function FusedGradedOneTo{S, I}(
         g::AbstractGradedOneTo{S}
     ) where {S <: Sector, I <: TKS.Sector}
-    return FusedGradedOneTo(g)::FusedGradedOneTo{S, I}
+    return FusedGradedOneTo(sectors(g), datalengths(g), isdual(g))
 end
 Base.convert(::Type{T}, g::AbstractGradedOneTo) where {T <: FusedGradedOneTo} = T(g)
 
