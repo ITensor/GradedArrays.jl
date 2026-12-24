@@ -43,17 +43,11 @@ function TensorAlgebra.check_input(
 end
 
 function FusedGradedOneTo{S, I}(
-        tensorkit_sectors::AbstractVector{<:TKS.Sector}, datalengths::AbstractVector{<:Integer},
-        isdual::Bool = false
-    ) where {S, I}
-    data = FusedGradedOneToData{I}(tensorkit_sectors, datalengths)
-    check_input(FusedGradedOneTo, data.tensorkit_sectors, data.datalengths, isdual)
-    return unchecked_fusedgradedoneto(S, I, data, isdual)
-end
-function FusedGradedOneTo{S, I}(
         sectors::AbstractVector, datalengths::AbstractVector{<:Integer}, isdual::Bool = false
     ) where {S, I}
-    return FusedGradedOneTo{S, I}(I[TKS.Sector(s) for s in sectors], datalengths, isdual)
+    data = FusedGradedOneToData{I}(sectors, datalengths)
+    check_input(FusedGradedOneTo, data.tensorkit_sectors, data.datalengths, isdual)
+    return unchecked_fusedgradedoneto(S, I, data, isdual)
 end
 function FusedGradedOneTo{S}(
         sectors::AbstractVector, datalengths::AbstractVector{<:Integer}, isdual::Bool = false
