@@ -94,8 +94,8 @@ function FusedGradedOneTo{S, I}(g::GradedOneTo{S, I}) where {S, I}
             "FusedGradedOneTo requires fused and sorted sectors: $(sectors(g))"
         )
     )
-    # `fused` has the named sector type, so this passes it through unless `S` is a
-    # `TensorKitSector` wrapper, which the checked constructor rejects.
+    # `fused` has the sector type `gradedarrays_sectortype(I)`, so this passes it through
+    # unless `S` is a `TensorKitSector` wrapper, which the checked constructor rejects.
     return FusedGradedOneTo{S, I}(fused)
 end
 

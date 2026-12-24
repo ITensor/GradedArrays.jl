@@ -137,7 +137,7 @@ using Test: @test, @test_throws, @testset
         @test_throws ArgumentError gradedrange([U1(0) => 1, SU2(0) => 1])
         @test_throws ArgumentError fusedgradedrange([U1(0) => 1, SU2(0) => 1])
 
-        # Named and TensorKit sectors convert to each other, so either form builds either axis.
+        # GradedArrays and TensorKit sectors convert to each other, so either builds either axis.
         @test convert(U1, TensorKit.U1Irrep(1)) === U1(1)
         @test convert(TensorKit.U1Irrep, U1(1)) === TensorKit.U1Irrep(1)
         @test sectors(
