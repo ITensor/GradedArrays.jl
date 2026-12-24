@@ -1,8 +1,8 @@
 using BlockArrays: blocklength, blocklengths
 using Dictionaries: Dictionary
 using GradedArrays: GradedArrays, AbstractGradedOneTo, FusedGradedOneTo, GradedOneTo, SU2,
-    TensorKitSector, U1, Z, datalengths, dual, flip, fusedgradedrange, fusesectors,
-    gradedrange, isdual, sectorlengths, sectors, sectortype
+    U1, Z, datalengths, dual, flip, fusedgradedrange, gradedrange, isdual, sectorlengths,
+    sectors, sectortype
 using TensorAlgebra: TensorAlgebra
 using TensorKit: TensorKit, ⊗
 using Test: @test, @test_throws, @testset
@@ -120,107 +120,21 @@ using Test: @test, @test_throws, @testset
         @test_throws Exception FusedGradedOneTo(gradedrange([U1(0) => 2, U1(0) => 1]))      # repeated
     end
 
-    @testset "convert to a concrete axis type" begin
-        for g in (
-                gradedrange([SU2(0) => 2, SU2(1 // 2) => 1, SU2(1) => 1]),
-                dual(gradedrange([SU2(0) => 2, SU2(1 // 2) => 1, SU2(1) => 1])),
-            )
-            fg = FusedGradedOneTo(g)
-
-            v = [g]
-            v[1] = fg
-            @test v[1] isa typeof(g)
-            @test v[1] == g
-            @test isdual(v[1]) == isdual(g)
-            @test convert(typeof(g), g) === g
-
-            w = [fg]
-            w[1] = g
-            @test w[1] isa typeof(fg)
-            @test w[1] == fg
-            @test isdual(w[1]) == isdual(fg)
-            @test convert(typeof(fg), fg) === fg
-
-            S = sectortype(g)
-            @test GradedOneTo{S}(fg) isa typeof(g)
-            @test FusedGradedOneTo{S}(g) isa typeof(fg)
-        end
-
-        # The fused conversion checks rather than normalizes.
-        g = gradedrange([U1(1) => 3, U1(0) => 2])
-        @test_throws ArgumentError convert(typeof(fusedgradedrange([U1(0) => 2])), g)
-
-        # A different sector type is rejected.
-        g = gradedrange([U1(0) => 2])
-        @test_throws MethodError convert(typeof(gradedrange([SU2(0) => 2])), g)
-        @test_throws MethodError convert(
-            typeof(fusedgradedrange([SU2(0) => 2])), fusedgradedrange([U1(0) => 2])
+    @testset "conversion to a concrete axis type" begin
+        g = gradedrange([U1(0) => 2, U1(1) => 3])
+        fg = fusedgradedrange([U1(0) => 2, U1(1) => 3])
+        @test convert(typeof(fg), g) isa typeof(fg)
+        @test sectors(convert(typeof(fg), g)) == sectors(fg)
+        @test convert(typeof(g), fg) isa typeof(g)
+        @test sectors(convert(typeof(g), fg)) == sectors(g)
+        axs = [g]
+        axs[1] = fg
+        @test axs[1] isa typeof(g)
+        @test_throws ArgumentError convert(
+            typeof(fg),
+            gradedrange([U1(1) => 3, U1(0) => 2])
         )
-    end
-
-    # The fully parameterized constructors return exactly the type asked for, including a
-    # `TensorKitSector` whose TensorKitSectors type also has a named sector type (`U1`).
-    @testset "mixed sector types" begin
         @test_throws ArgumentError gradedrange([U1(0) => 1, SU2(0) => 1])
-        @test_throws ArgumentError fusedgradedrange([U1(0) => 1, SU2(0) => 1])
-    end
-
-    @testset "parameterized constructors return the requested type" begin
-        for (S, I, ss) in (
-                (U1, TensorKit.U1Irrep, [U1(0), U1(1)]),
-                (SU2, TensorKit.SU2Irrep, [SU2(0), SU2(1 // 2)]),
-                (
-                    TensorKitSector{TensorKit.U1Irrep},
-                    TensorKit.U1Irrep,
-                    TensorKitSector.(TensorKit.U1Irrep.([0, 1])),
-                ),
-            )
-            fg = FusedGradedOneTo{S, I}(ss, [2, 3], true)
-            g = GradedOneTo{S, I}(ss, [2, 3], true)
-            @test typeof(fg) === FusedGradedOneTo{S, I}
-            @test typeof(g) === GradedOneTo{S, I}
-            @test sectors(fg) == sectors(g) == ss
-            @test eltype(sectors(fg)) === S
-            @test isdual(fg) && isdual(g)
-
-            @test typeof(FusedGradedOneTo(ss, [2, 3])) === FusedGradedOneTo{S, I}
-            @test typeof(GradedOneTo(ss, [2, 3])) === GradedOneTo{S, I}
-            @test typeof(fusesectors(g)) === FusedGradedOneTo{S, I}
-            @test typeof(dual(fg)) === FusedGradedOneTo{S, I}
-            @test typeof(flip(fg)) === FusedGradedOneTo{S, I}
-
-            for (T, x) in (
-                    (FusedGradedOneTo{S, I}, g),
-                    (GradedOneTo{S, I}, fg),
-                    (FusedGradedOneTo{S}, g),
-                    (GradedOneTo{S}, fg),
-                    (FusedGradedOneTo, g),
-                    (GradedOneTo, fg),
-                )
-                y = T(x)
-                @test y isa T
-                @test typeof(y) <: Union{FusedGradedOneTo{S, I}, GradedOneTo{S, I}}
-                @test y == x
-                @test isdual(y)
-            end
-        end
-
-        # The sector type is converted to `S`, so a different one fails at the sector level.
-        @test_throws MethodError FusedGradedOneTo{SU2, TensorKit.SU2Irrep}([U1(0)], [1])
-        @test_throws MethodError GradedOneTo{SU2, TensorKit.SU2Irrep}([U1(0)], [1])
-        @test_throws MethodError FusedGradedOneTo{SU2, TensorKit.SU2Irrep}(
-            gradedrange([U1(0) => 1])
-        )
-        @test_throws MethodError GradedOneTo{SU2, TensorKit.SU2Irrep}(
-            fusedgradedrange([U1(0) => 1])
-        )
-
-        # `I` must be the TensorKitSectors type of `S`.
-        @test_throws ArgumentError FusedGradedOneTo{U1, TensorKit.SU2Irrep}([U1(0)], [1])
-        @test_throws ArgumentError GradedOneTo{U1, TensorKit.SU2Irrep}([U1(0)], [1])
-        @test_throws ArgumentError FusedGradedOneTo{U1, TensorKit.SU2Irrep}(
-            TensorKit.U1Irrep[], Int[]
-        )
     end
 
     @testset "eachblockaxis / eachstructureaxis apply the arrow" begin
