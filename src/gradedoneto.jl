@@ -18,8 +18,11 @@ struct GradedOneTo{S <: Sector, I <: TKS.Sector} <: AbstractGradedOneTo{S}
     isdual::Bool
     # `data.fused` must equal the fused form of `data`; unchecked.
     global function unchecked_gradedoneto(
-            data::GradedOneToData{S, I}, isdual::Bool
+            ::Type{S}, ::Type{I}, data, isdual
         ) where {S <: Sector, I <: TKS.Sector}
+        I === tensorkit_sectortype(S) || throw(
+            ArgumentError("$(I) is not the TensorKitSectors sector type of $(S)")
+        )
         return new{S, I}(data, isdual)
     end
 end
@@ -28,49 +31,60 @@ function TensorAlgebra.check_input(
     ) where {S <: Sector}
     length(sectors) == length(datalengths) ||
         throw(ArgumentError("sectors and datalengths must have the same length"))
-    # Checked here rather than in the signature, since a vector of mixed sectors still
-    # satisfies `Vector{S} where {S <: Sector}`.
+    return nothing
+end
+
+function GradedOneTo{S, I}(
+        sectors::AbstractVector, datalengths::AbstractVector{<:Integer}, isdual::Bool = false
+    ) where {S <: Sector, I <: TKS.Sector}
+    sectors = convert(Vector{S}, sectors)
+    datalengths = convert(Vector{Int}, datalengths)
+    check_input(GradedOneTo, sectors, datalengths, isdual)
+    fused = sortmergesectors(sectors, datalengths, isdual)
+    return unchecked_gradedoneto(
+        S, I, GradedOneToData(sectors, datalengths, fused.data), isdual
+    )
+end
+function GradedOneTo{S}(
+        sectors::AbstractVector, datalengths::AbstractVector{<:Integer}, isdual::Bool = false
+    ) where {S <: Sector}
+    # A vector of mixed sectors gives an abstract `S`.
     isconcretetype(S) || throw(
         ArgumentError(
             "a graded axis is graded by one symmetry, so its sectors need one concrete \
             type, got $(S) from $(sectors)"
         )
     )
-    return nothing
-end
-
-function GradedOneTo(
-        sectors::Vector{S}, datalengths::Vector{Int}, isdual::Bool
-    ) where {S <: Sector}
-    check_input(GradedOneTo, sectors, datalengths, isdual)
-    fused = sortmergesectors(sectors, datalengths, isdual)
-    return unchecked_gradedoneto(GradedOneToData(sectors, datalengths, fused.data), isdual)
+    return GradedOneTo{S, tensorkit_sectortype(S)}(sectors, datalengths, isdual)
 end
 function GradedOneTo(
         sectors::AbstractVector{S}, datalengths::AbstractVector{<:Integer},
         isdual::Bool = false
     ) where {S <: Sector}
-    return GradedOneTo(collect(S, sectors), collect(Int, datalengths), isdual)
+    return GradedOneTo{S}(sectors, datalengths, isdual)
 end
 
 datalengths(g::GradedOneTo) = g.data.datalengths
 TensorAlgebra.isdual(g::GradedOneTo) = g.isdual
 sectors(g::GradedOneTo) = g.data.sectors
-fusesectors(g::GradedOneTo) = unchecked_fusedgradedoneto(g.data.fused, isdual(g))
+function fusesectors(g::GradedOneTo{S, I}) where {S, I}
+    return unchecked_fusedgradedoneto(S, I, g.data.fused, isdual(g))
+end
 
 # ========================  conversions between graded-axis types  ========================
 
-function GradedOneTo(g::AbstractGradedOneTo{S}) where {S <: Sector}
+GradedOneTo(g::AbstractGradedOneTo{S}) where {S <: Sector} = GradedOneTo{S}(g)
+function GradedOneTo{S}(g::AbstractGradedOneTo) where {S <: Sector}
     return GradedOneTo{S, tensorkit_sectortype(S)}(g)
 end
 GradedOneTo{S, I}(g::GradedOneTo{S, I}) where {S <: Sector, I <: TKS.Sector} = g
-function GradedOneTo{S, I}(g::AbstractGradedOneTo{S}) where {S <: Sector, I <: TKS.Sector}
-    return GradedOneTo(sectors(g), datalengths(g), isdual(g))
+function GradedOneTo{S, I}(g::AbstractGradedOneTo) where {S <: Sector, I <: TKS.Sector}
+    return GradedOneTo{S, I}(sectors(g), datalengths(g), isdual(g))
 end
 # An already-fused axis is its own fused form, so pass it through as the cache.
 function GradedOneTo{S, I}(g::FusedGradedOneTo{S, I}) where {S <: Sector, I <: TKS.Sector}
     return unchecked_gradedoneto(
-        GradedOneToData(collect(sectors(g)), datalengths(g), g.data), isdual(g)
+        S, I, GradedOneToData(collect(sectors(g)), datalengths(g), g.data), isdual(g)
     )
 end
 Base.convert(::Type{T}, g::AbstractGradedOneTo) where {T <: GradedOneTo} = T(g)
@@ -116,8 +130,8 @@ function mortar_axis(axs::AbstractVector{GradedOneTo{S, I}}) where {S, I}
 end
 
 # Reuse the fused form, so `dual` does not fuse again.
-function TensorAlgebra.dual(g::GradedOneTo)
-    return unchecked_gradedoneto(g.data, !isdual(g))
+function TensorAlgebra.dual(g::GradedOneTo{S, I}) where {S, I}
+    return unchecked_gradedoneto(S, I, g.data, !isdual(g))
 end
 function flip(g::GradedOneTo)
     return GradedOneTo(map(dual_sector, sectors(g)), datalengths(g), !isdual(g))
