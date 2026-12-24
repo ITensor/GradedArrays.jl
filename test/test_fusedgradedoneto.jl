@@ -148,8 +148,8 @@ using Test: @test, @test_throws, @testset
 
         # A different sector type is rejected.
         g = gradedrange([U1(0) => 2])
-        @test_throws TypeError convert(typeof(gradedrange([SU2(0) => 2])), g)
-        @test_throws TypeError convert(
+        @test_throws MethodError convert(typeof(gradedrange([SU2(0) => 2])), g)
+        @test_throws MethodError convert(
             typeof(fusedgradedrange([SU2(0) => 2])), fusedgradedrange([U1(0) => 2])
         )
     end
