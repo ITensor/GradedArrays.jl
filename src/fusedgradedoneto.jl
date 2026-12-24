@@ -175,7 +175,9 @@ function FusedGradedOneTo(g::AbstractGradedOneTo)
     return FusedGradedOneTo(sectors(g), datalengths(g), isdual(g))
 end
 
-Base.convert(::Type{FusedGradedOneTo}, g::AbstractGradedOneTo) = FusedGradedOneTo(g)
+function Base.convert(::Type{T}, g::AbstractGradedOneTo) where {T <: FusedGradedOneTo}
+    return FusedGradedOneTo(g)::T
+end
 
 # ========================  fusesectors  ========================
 

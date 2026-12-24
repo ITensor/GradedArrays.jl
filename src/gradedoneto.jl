@@ -70,7 +70,9 @@ function GradedOneTo(g::FusedGradedOneTo)
         GradedOneToData(collect(sectors(g)), datalengths(g), g.data), isdual(g)
     )
 end
-Base.convert(::Type{GradedOneTo}, g::AbstractGradedOneTo) = GradedOneTo(g)
+function Base.convert(::Type{T}, g::AbstractGradedOneTo) where {T <: GradedOneTo}
+    return GradedOneTo(g)::T
+end
 
 # The strict conversion (reject rather than re-sort a non-canonical axis) reduces to
 # comparing the stored sectors with the precomputed fused form.

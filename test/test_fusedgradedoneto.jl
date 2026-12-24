@@ -120,6 +120,40 @@ using Test: @test, @test_throws, @testset
         @test_throws Exception FusedGradedOneTo(gradedrange([U1(0) => 2, U1(0) => 1]))      # repeated
     end
 
+    @testset "convert to a concrete axis type" begin
+        for g in (
+                gradedrange([SU2(0) => 2, SU2(1 // 2) => 1, SU2(1) => 1]),
+                dual(gradedrange([SU2(0) => 2, SU2(1 // 2) => 1, SU2(1) => 1])),
+            )
+            fg = FusedGradedOneTo(g)
+
+            v = [g]
+            v[1] = fg
+            @test v[1] isa typeof(g)
+            @test v[1] == g
+            @test isdual(v[1]) == isdual(g)
+            @test convert(typeof(g), g) === g
+
+            w = [fg]
+            w[1] = g
+            @test w[1] isa typeof(fg)
+            @test w[1] == fg
+            @test isdual(w[1]) == isdual(fg)
+            @test convert(typeof(fg), fg) === fg
+        end
+
+        # The fused conversion checks rather than normalizes.
+        g = gradedrange([U1(1) => 3, U1(0) => 2])
+        @test_throws ArgumentError convert(typeof(fusedgradedrange([U1(0) => 2])), g)
+
+        # A different sector type is rejected.
+        g = gradedrange([U1(0) => 2])
+        @test_throws TypeError convert(typeof(gradedrange([SU2(0) => 2])), g)
+        @test_throws TypeError convert(
+            typeof(fusedgradedrange([SU2(0) => 2])), fusedgradedrange([U1(0) => 2])
+        )
+    end
+
     @testset "eachblockaxis / eachstructureaxis apply the arrow" begin
         g = fusedgradedrange([U1(0) => 2, U1(1) => 3])
         @test GradedArrays.eachstructureaxis(g) == [U1(0), U1(1)]
