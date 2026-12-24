@@ -22,9 +22,6 @@ struct FusedGradedOneTo{S <: Sector, I <: TKS.Sector} <: AbstractGradedOneTo{S}
             data,
             isdual
         ) where {S, I}
-        S === gradedarrays_sectortype(I) || throw(
-            ArgumentError("$(S) is not the sector type of $(I)")
-        )
         return new{S, I}(data, isdual)
     end
 end
@@ -45,6 +42,8 @@ end
 function FusedGradedOneTo{S, I}(
         sectors::AbstractVector, datalengths::AbstractVector{<:Integer}, isdual::Bool = false
     ) where {S, I}
+    S === gradedarrays_sectortype(I) ||
+        throw(ArgumentError("$(S) is not the sector type of $(I)"))
     data = FusedGradedOneToData{I}(sectors, datalengths)
     check_input(FusedGradedOneTo, data.tensorkit_sectors, data.datalengths, isdual)
     return unchecked_fusedgradedoneto(S, I, data, isdual)

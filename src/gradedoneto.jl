@@ -18,9 +18,6 @@ struct GradedOneTo{S <: Sector, I <: TKS.Sector} <: AbstractGradedOneTo{S}
     isdual::Bool
     # `data.fused` must equal the fused form of `data`; unchecked.
     global function unchecked_gradedoneto(::Type{S}, ::Type{I}, data, isdual) where {S, I}
-        I === tensorkit_sectortype(S) || throw(
-            ArgumentError("$(I) is not the TensorKitSectors sector type of $(S)")
-        )
         return new{S, I}(data, isdual)
     end
 end
@@ -35,6 +32,8 @@ end
 function GradedOneTo{S, I}(
         sectors::AbstractVector, datalengths::AbstractVector{<:Integer}, isdual::Bool = false
     ) where {S, I}
+    I === tensorkit_sectortype(S) ||
+        throw(ArgumentError("$(I) is not the TensorKitSectors sector type of $(S)"))
     # Converted up front since the fused form is computed from them.
     sectors = convert(Vector{S}, sectors)
     datalengths = convert(Vector{Int}, datalengths)
@@ -47,14 +46,6 @@ end
 function GradedOneTo{S}(
         sectors::AbstractVector, datalengths::AbstractVector{<:Integer}, isdual::Bool = false
     ) where {S}
-    # Checked here, before `tensorkit_sectortype(S)`, since a vector of mixed sectors gives
-    # an abstract `S`.
-    isconcretetype(S) || throw(
-        ArgumentError(
-            "a graded axis is graded by one symmetry, so its sectors need one concrete \
-            type, got $(S) from $(sectors)"
-        )
-    )
     return GradedOneTo{S, tensorkit_sectortype(S)}(sectors, datalengths, isdual)
 end
 function GradedOneTo(
@@ -96,14 +87,16 @@ Base.convert(::Type{T}, g::AbstractGradedOneTo) where {T <: GradedOneTo} = T(g)
 
 # The strict conversion (reject rather than re-sort a non-canonical axis) reduces to
 # comparing the stored sectors with the precomputed fused form.
-function FusedGradedOneTo(g::GradedOneTo)
+function FusedGradedOneTo{S, I}(g::GradedOneTo{S, I}) where {S, I}
     fused = fusesectors(g)
     sectors(g) == sectors(fused) || throw(
         ArgumentError(
             "FusedGradedOneTo requires fused and sorted sectors: $(sectors(g))"
         )
     )
-    return fused
+    # `fused` has the named sector type, so this passes it through unless `S` is a
+    # `TensorKitSector` wrapper, which the checked constructor rejects.
+    return FusedGradedOneTo{S, I}(fused)
 end
 
 function trivial(::Type{<:GradedOneTo{S}}) where {S}

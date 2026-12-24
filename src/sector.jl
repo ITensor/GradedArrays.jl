@@ -22,6 +22,15 @@ abstract type Sector <: AbstractOrientedSector end
 
 # The type-level counterpart of `TensorKitSectors.Sector(s)`. Every concrete `Sector` defines it.
 tensorkit_sectortype(s::Sector) = tensorkit_sectortype(typeof(s))
+# Reached by an abstract `S`, such as the element type of a vector of mixed sectors.
+function tensorkit_sectortype(::Type{S}) where {S <: Sector}
+    return throw(
+        ArgumentError(
+            "a graded axis is graded by one symmetry, so its sectors need one concrete \
+            type, got $(S)"
+        )
+    )
+end
 
 # The inverse of `tensorkit_sectortype`, inferred from the `Sector` constructor.
 gradedarrays_sectortype(c::TKS.Sector) = gradedarrays_sectortype(typeof(c))
