@@ -135,6 +135,16 @@ using Test: @test, @test_throws, @testset
             gradedrange([U1(1) => 3, U1(0) => 2])
         )
         @test_throws ArgumentError gradedrange([U1(0) => 1, SU2(0) => 1])
+
+        # Named and TensorKit sectors convert to each other, so either form builds either axis.
+        @test convert(U1, TensorKit.U1Irrep(1)) === U1(1)
+        @test convert(TensorKit.U1Irrep, U1(1)) === TensorKit.U1Irrep(1)
+        @test sectors(
+            GradedOneTo{U1, TensorKit.U1Irrep}(TensorKit.U1Irrep.([0, 1]), [2, 3])
+        ) ==
+            sectors(g)
+        @test sectors(FusedGradedOneTo{U1, TensorKit.U1Irrep}([U1(0), U1(1)], [2, 3])) ==
+            sectors(fg)
     end
 
     @testset "eachblockaxis / eachstructureaxis apply the arrow" begin

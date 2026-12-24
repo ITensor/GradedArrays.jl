@@ -49,6 +49,8 @@ TKS.Sector(s::TensorKitSector) = s.sector
 tensorkit_sectortype(::Type{TensorKitSector{I}}) where {I} = I
 
 Base.convert(::Type{I}, s::Sector) where {I <: TKS.Sector} = convert(I, TKS.Sector(s))
+Base.convert(::Type{S}, c::TKS.Sector) where {S <: Sector} = convert(S, Sector(c))
+Base.convert(::Type{TensorKitSector{I}}, c::TKS.Sector) where {I} = TensorKitSector{I}(c)
 
 Sector(s::Sector) = s
 Sector(c::TKS.Sector) = TensorKitSector(c)
