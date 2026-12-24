@@ -104,8 +104,8 @@ end
 
 # ========================  setsectors  ========================
 
-function setsectors(g::FusedGradedOneTo{S}, ss::Vector{S}) where {S}
-    return setsectors(g, tensorkit_sectortype(S)[TKS.Sector(s) for s in ss])
+function setsectors(g::FusedGradedOneTo{S, I}, ss::Vector{S}) where {S, I}
+    return setsectors(g, convert(Vector{I}, ss))
 end
 
 # `cs` is stored as is, so axes set from the same vector share it. The loop doubles as the check

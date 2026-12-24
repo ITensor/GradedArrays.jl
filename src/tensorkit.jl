@@ -13,7 +13,7 @@ end
 function TK.ElementarySpace(g::AbstractGradedOneTo)
     check_fused_sorted(g)
     sp = Vect[tensorkit_sectortype(sectortype(g))](
-        TKS.Sector(c) => m for (c, m) in zip(sectors(g), datalengths(g))
+        c => m for (c, m) in zip(sectors(g), datalengths(g))
     )
     return isdual(g) ? dual(sp) : sp
 end
