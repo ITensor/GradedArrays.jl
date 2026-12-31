@@ -572,6 +572,32 @@ function TensorAlgebra.bipermutedimsopadd!(
 end
 
 # ============================  fermionic twist  ============================
+# The contraction twist folded into the permutation's recoupling coefficients by TensorKit, so the
+# twisted factor is written in one pass instead of a permute followed by a twist.
+function twisted_matricizeconj(
+        isconj::Bool, a::GradedArray, perm_codomain, perm_domain, side::Symbol
+    )
+    side in (:codomain, :domain) ||
+        throw(ArgumentError("`side` must be `:codomain` or `:domain`, got `$(repr(side))`"))
+    dest = TA.allocate_output(
+        TA.permutedimsop, TA.conjop(isconj), a, perm_codomain, perm_domain
+    )
+    n = length(perm_codomain)
+    twistmask = ntuple(ndims(dest)) do k
+        return if side === :codomain
+            k <= n && isdual(axes(dest, k))
+        else
+            k > n && !isdual(axes(dest, k))
+        end
+    end
+    tdst, tsrc = to_tensormap(dest), to_tensormap(a)
+    TK._braid!(
+        tdst, tsrc, (perm_codomain, perm_domain), isconj, TK.allind(tsrc), twistmask,
+        true, false, TK.TO.DefaultBackend(), TK.TO.DefaultAllocator()
+    )
+    return matricize(dest)
+end
+
 function TA.twist!(a::GradedArray, dims)
     TKS.BraidingStyle(sectortype(a)) isa TKS.Fermionic || return a
     _twist!(to_tensormap(a), dims)
