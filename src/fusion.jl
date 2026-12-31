@@ -13,8 +13,10 @@ end
 # `tensor_product` that builds and merges an unmerged axis at every step.
 fuseaxes(::Type{S}, axs::Tuple{}) where {S <: Sector} = trivial_gradedrange(S)
 fuseaxes(::Type{<:Sector}, axs::Tuple{Any}) = tensor_product(only(axs))
-function fuseaxes(::Type{<:Sector}, axs::Tuple{Any, Any, Vararg{Any}})
-    return FusedGradedOneTo(TK.fuse(reduce(TK.:⊗, map(ElementarySpace ∘ fusesectors, axs))))
+function fuseaxes(::Type{S}, axs::Tuple{Any, Any, Vararg{Any}}) where {S <: Sector}
+    return FusedGradedOneTo{S}(
+        TK.fuse(reduce(TK.:⊗, map(ElementarySpace ∘ fusesectors, axs)))
+    )
 end
 
 # ========================  unmerged_matricize_axes  ========================

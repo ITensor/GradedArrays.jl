@@ -41,7 +41,7 @@ function tensorkit_sectorsupport(
     end
 end
 function sectorsupport(a::AbstractFusedGradedArray, as::AbstractFusedGradedArray...)
-    return map(Sector, tensorkit_sectorsupport(a, as...))
+    return map(c -> convert(sectortype(a), c), tensorkit_sectorsupport(a, as...))
 end
 
 # Bring the arguments onto the union of their axis supports, so that one position indexes the

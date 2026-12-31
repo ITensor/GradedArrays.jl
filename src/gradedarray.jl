@@ -328,7 +328,7 @@ GradedArray(t::TK.TensorMap) = copy(to_gradedarray(t))
 function Base.copy!(m::FusedGradedMatrix, t::TK.AbstractTensorMap{<:Any, <:Any, 1, 1})
     msd = sectordata(m)
     for c in TK.blocksectors(t)
-        copy!(msd[Sector(c)], TK.block(t, c))
+        copy!(msd[convert(sectortype(m), c)], TK.block(t, c))
     end
     return m
 end
@@ -345,7 +345,7 @@ function Base.copy!(a::GradedArray, t::TK.AbstractTensorMap)
         throw(DimensionMismatch("TensorMap codomain/domain does not match the GradedArray"))
     asd = sectordata(matricize(a))
     for c in TK.blocksectors(t)
-        copy!(asd[Sector(c)], TK.block(t, c))
+        copy!(asd[convert(sectortype(a), c)], TK.block(t, c))
     end
     return a
 end

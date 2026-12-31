@@ -1,8 +1,8 @@
 using BlockArrays: blocklength, blocklengths
 using Dictionaries: Dictionary
 using GradedArrays: GradedArrays, AbstractGradedOneTo, FusedGradedOneTo, GradedOneTo, SU2,
-    U1, Z, datalengths, dual, flip, fusedgradedrange, gradedrange, isdual, sectorlengths,
-    sectors, sectortype
+    TensorKitSector, U1, Z, datalengths, dual, flip, fusedgradedrange, gradedrange, isdual,
+    sectorlengths, sectors, sectortype
 using TensorAlgebra: TensorAlgebra
 using TensorKit: TensorKit, ⊗
 using Test: @test, @test_throws, @testset
@@ -118,6 +118,51 @@ using Test: @test, @test_throws, @testset
         # form is rejected.
         @test_throws ArgumentError FusedGradedOneTo(gradedrange([U1(1) => 3, U1(0) => 2]))  # unsorted
         @test_throws Exception FusedGradedOneTo(gradedrange([U1(0) => 2, U1(0) => 1]))      # repeated
+    end
+
+    @testset "conversion to a concrete axis type" begin
+        g = gradedrange([U1(0) => 2, U1(1) => 3])
+        fg = fusedgradedrange([U1(0) => 2, U1(1) => 3])
+        @test convert(typeof(fg), g) isa typeof(fg)
+        @test sectors(convert(typeof(fg), g)) == sectors(fg)
+        @test convert(typeof(g), fg) isa typeof(g)
+        @test sectors(convert(typeof(g), fg)) == sectors(g)
+        axs = [g]
+        axs[1] = fg
+        @test axs[1] isa typeof(g)
+        @test_throws ArgumentError convert(
+            typeof(fg),
+            gradedrange([U1(1) => 3, U1(0) => 2])
+        )
+        @test_throws ArgumentError gradedrange([U1(0) => 1, SU2(0) => 1])
+        @test_throws ArgumentError fusedgradedrange([U1(0) => 1, SU2(0) => 1])
+
+        # GradedArrays and TensorKit sectors convert to each other, so either builds either axis.
+        @test convert(U1, TensorKit.U1Irrep(1)) === U1(1)
+        @test convert(TensorKit.U1Irrep, U1(1)) === TensorKit.U1Irrep(1)
+        @test sectors(
+            GradedOneTo{U1, TensorKit.U1Irrep}(TensorKit.U1Irrep.([0, 1]), [2, 3])
+        ) ==
+            sectors(g)
+        @test sectors(FusedGradedOneTo{U1, TensorKit.U1Irrep}([U1(0), U1(1)], [2, 3])) ==
+            sectors(fg)
+    end
+
+    @testset "a wrapped sector type is kept" begin
+        W = TensorKitSector{TensorKit.U1Irrep}
+        w(n) = TensorKitSector(TensorKit.U1Irrep(n))
+        g = gradedrange([w(0) => 2, w(1) => 3])
+        fg = GradedArrays.fusesectors(g)
+        @test fg isa FusedGradedOneTo{W}
+        @test all(s -> s isa W, sectors(fg))
+        @test FusedGradedOneTo(g) isa FusedGradedOneTo{W}
+        @test sectortype(dual(fg)) === W
+        @test sectortype(flip(fg)) === W
+        @test sectortype(flip(g)) === W
+        @test sectortype(GradedArrays.tensor_product(g, g)) === W
+        # Equal to the same axes built from `U1`, since sectors compare through TensorKit.
+        gu = gradedrange([U1(0) => 2, U1(1) => 3])
+        @test sectors(flip(fg)) == sectors(flip(GradedArrays.fusesectors(gu)))
     end
 
     @testset "eachblockaxis / eachstructureaxis apply the arrow" begin
