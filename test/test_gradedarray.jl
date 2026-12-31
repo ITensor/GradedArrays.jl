@@ -851,6 +851,31 @@ end
         @tensor ref′[i, l] := ta[i, j, k] * tb′[k, j, l]
         @test canonical(c1′, lc1′, [:i, :l]) ≈ ref′
         @test canonical(c1′, lc1′, [:i, :l]) ≈ canonical(c2′, lc2′, [:i, :l])
+
+        # A conjugated factor is twisted after conjugation, on either side.
+        for (x, y) in ((a, b), (a, b′))
+            lx, ly = (:i, :j, :k), (:k, :j, :l)
+            c_ref, lc_ref = contract(conj(x), lx, conj(y), ly)
+            ref_conj = canonical(c_ref, lc_ref, [:i, :l])
+            for (isconj1, x′, isconj2, y′) in
+                ((true, x, true, y), (true, x, false, conj(y)), (false, conj(x), true, y))
+                c, lc = TensorAlgebra.contractconj(isconj1, x′, lx, isconj2, y′, ly)
+                @test canonical(c, lc, [:i, :l]) ≈ ref_conj
+            end
+        end
+    end
+
+    @testset "contraction threaded over coupled sectors ($G)" for (G, s) in (
+            ("U1", gradedrange([U1(0) => 2, U1(1) => 3, U1(2) => 1])),
+            ("fSU2", gradedrange([fSU2(0) => 2, fSU2(1 // 2) => 3, fSU2(1) => 1])),
+        )
+        a = randn((s, s), (s,))
+        b = randn((s,), (s, s))
+        c, lc = contract(a, (:i, :j, :k), b, (:k, :j, :l))
+        c_threaded, lc_threaded = TensorKit.with_blockscheduler(:greedy) do
+            return contract(a, (:i, :j, :k), b, (:k, :j, :l))
+        end
+        @test canonical(c_threaded, lc_threaded, [:i, :l]) ≈ canonical(c, lc, [:i, :l])
     end
 end
 

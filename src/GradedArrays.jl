@@ -27,6 +27,7 @@ using BlockArrays: BlockArrays, AbstractBlockVector, AbstractBlockedUnitRange, B
 using Dictionaries: Dictionaries, Dictionary, gettoken, gettokenvalue
 using HalfIntegers: HalfInt, twice
 using LinearAlgebra: LinearAlgebra, Adjoint, Diagonal, dot, kron, mul!
+using OhMyThreads: OhMyThreads
 using Random: Random, AbstractRNG, rand!, randn!
 using TensorAlgebra: TensorAlgebra, TensorAlgebra as TA, BiTuple, bipartition,
     bipermutedims!, bipermutedimsconjadd!, check_input, dual, flattenlinear, isdual,

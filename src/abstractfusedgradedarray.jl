@@ -520,8 +520,16 @@ function LinearAlgebra.mul!(
         α::Number, β::Number
     )
     check_input(mul!, C, A, B, α, β)
-    dA, dB = sectordata(A), sectordata(B)
-    for (s, c) in pairs(sectordata(C))
+    dA, dB, dC = sectordata(A), sectordata(B), sectordata(C)
+    scheduler = TK.blockscheduler[]
+    sectors_C = collect(keys(dC))
+    if !(scheduler isa OhMyThreads.SerialScheduler)
+        # Largest products first, so the tasks finish at about the same time.
+        mulcost(s) = haskey(dA, s) && haskey(dB, s) ? length(dA[s]) * size(dB[s], 2) : 0
+        sort!(sectors_C; by = mulcost, rev = true)
+    end
+    OhMyThreads.tforeach(sectors_C; scheduler) do s
+        c = dC[s]
         if haskey(dA, s) && haskey(dB, s)
             mul!(c, dA[s], dB[s], α, β)
         else
