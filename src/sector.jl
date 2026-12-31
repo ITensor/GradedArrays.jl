@@ -58,6 +58,13 @@ TKS.Sector(s::TensorKitSector) = s.sector
 tensorkit_sectortype(::Type{TensorKitSector{I}}) where {I} = I
 
 Base.convert(::Type{I}, s::Sector) where {I <: TKS.Sector} = convert(I, TKS.Sector(s))
+# TensorKitSectors converts anything to these two sector types, which is ambiguous with the above.
+function Base.convert(::Type{TKS.FermionParity}, s::Sector)
+    return convert(TKS.FermionParity, TKS.Sector(s))
+end
+function Base.convert(::Type{TKS.TimeReversed{I}}, s::Sector) where {I}
+    return convert(TKS.TimeReversed{I}, TKS.Sector(s))
+end
 Base.convert(::Type{S}, c::TKS.Sector) where {S <: Sector} = convert(S, Sector(c))
 Base.convert(::Type{TensorKitSector{I}}, c::TKS.Sector) where {I} = TensorKitSector{I}(c)
 
